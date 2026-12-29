@@ -47,7 +47,31 @@ python3 -m http.server 8000   # then open http://localhost:8000
 
 ## How the chit maths works
 
-- Net = prizes received - installments paid.
-- Enter the actual amount paid each month (installment minus any dividend).
-- Enter the prize in the month you win the auction.
-- XIRR appears once you have both payments and a prize.
+Example: 2L chit, 10 members, 10 months, installment = 2L / 10 = 20K.
+
+- **Month 1**: no auction, the agent takes the whole pot. Everyone pays 20K.
+- **Months 2 to 9**: lowest bid wins. Discount = value - bid, split equally among members who have
+  not taken the chit yet *after* that month (N - month people). Those members pay 20K minus
+  their dividend. The agent and everyone who already took the chit pay the full 20K.
+- **Month 10**: the last member gets the full 2L, no discount.
+
+Each month you only record the **lowest bid**, **who won** and whether **you paid**. Dividends and your
+installment are worked out for you.
+
+### Should I take it? (FD test)
+
+For a month and a bid, the app compares two paths:
+
+1. **Take now**, put the money in an FD at your rate, and give up the future dividends.
+2. **Wait** and collect the full pot in the last month.
+
+It shows the rupee difference at the end, the implied yearly cost of taking now, and a **break-even bid**
+(do not accept less than that). Rule: if taking now does not lose money against the FD, take it.
+Months with no recorded bid assume the same discount as the month you are testing.
+Set your FD rate in Settings (default 7.5%).
+
+## Tests
+
+```sh
+node --test test/calc.test.mjs
+```

@@ -60,3 +60,17 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 dialog h2 { margin: 0 0 4px; color: var(--fg); text-transform: none; font-size: 1.1rem; letter-spacing: 0; }
 .notes { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; }
 .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #111; color: #fff; padding: 10px 16px; border-radius: 99px; z-index: 99; max-width: 90vw; }
+
+/* decision card + checkbox fields */
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px 14px 14px; margin-top: 16px; }
+.panel h2 { margin-top: 12px; }
+.kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .92rem; }
+.kv span { color: var(--muted); }
+.kv.good strong { color: var(--good); }
+.kv.bad strong { color: var(--bad); }
+.verdict { font-weight: 700; padding: 10px 12px; border-radius: 10px; margin: 10px 0; }
+.verdict.yes { background: rgba(21, 128, 61, .15); color: var(--good); }
+.verdict.no { background: rgba(185, 28, 28, .13); color: var(--bad); }
+.field.check { flex-direction: row; align-items: center; gap: 10px; color: var(--fg); }
+.field.check input { width: 22px; height: 22px; }
+select { font: inherit; font-size: 16px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); width: 100%; }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rows, summarize, takenMonth } from '../js/calc.js';
-import { analyzeTakeNow, breakEvenBid } from '../js/decision.js';
+import { analyzeTakeNow, breakEvenBid, scenarios, averageRecordedDiscount } from '../js/decision.js';
 
 // The worked example: 2L chit, 10 members, 20K installment.
 const chit = (entries = {}) => ({ value: 200000, members: 10, startDate: '2025-01-05', entries });
@@ -58,7 +58,7 @@ test('summary: paid / prize / net', () => {
 test('decision: a 40K discount in month 2 is a bad deal vs 7.5% FD', () => {
   const a = analyzeTakeNow(chit(), 2, 160000, 0.075);
   assert.equal(a.take, false);
-  assert.ok(a.annualRate > 0.075);
+  assert.ok(a.impliedRate > 0.075);
 });
 
 test('decision: zero discount always beats the FD', () => {
@@ -70,4 +70,42 @@ test('break-even bid is the exact tipping point', () => {
   assert.ok(be > 190000 && be < 200000, `be=${be}`);
   assert.equal(analyzeTakeNow(chit(), 2, be + 1, 0.075).take, true);
   assert.equal(analyzeTakeNow(chit(), 2, be - 1, 0.075).take, false);
+});
+
+test('dividends grow as fewer members share a steady discount', () => {
+  const a = analyzeTakeNow(chit(), 2, 180000, 0.075);
+  const divs = a.steps.map((s) => s.dividend);
+  assert.equal(divs[0], 2500);                       // 20K / 8 people
+  assert.ok(divs.every((d, i) => i === 0 || d > divs[i - 1]));
+  assert.equal(a.steps.at(-1).sharers, 1);           // auction 9: one person left to share
+});
+
+test('average of recorded discounts drives later estimates', () => {
+  const c = chit({ 2: { bid: 180000, winner: 'other' }, 3: { bid: 170000, winner: 'other' } });
+  assert.equal(averageRecordedDiscount(c), 25000);   // (20K + 30K) / 2
+  const a = analyzeTakeNow(c, 4, 180000, 0.075);
+  assert.equal(a.futureDiscount, 25000);
+  assert.equal(a.steps[1].origin, 'average of recorded');
+});
+
+test('an explicit later-discount estimate overrides the auto value', () => {
+  const a = analyzeTakeNow(chit(), 2, 180000, 0.075, { futurePct: 5 });
+  assert.equal(a.futureDiscount, 10000);             // 5% of 2L
+  assert.equal(a.steps[1].discount, 10000);
+});
+
+test('lower expected later discounts make taking early less costly', () => {
+  const high = analyzeTakeNow(chit(), 2, 180000, 0.075, { futurePct: 20 }).gain;
+  const low = analyzeTakeNow(chit(), 2, 180000, 0.075, { futurePct: 2 }).gain;
+  assert.ok(low > high);
+});
+
+test('what-if table covers each discount percentage', () => {
+  const rows = scenarios(chit(), 2, 0.075, [10, 12, 15, 20]);
+  assert.deepEqual(rows.map((r) => r.bid), [180000, 176000, 170000, 160000]);
+  assert.ok(rows[0].gain > rows[3].gain);
+});
+
+test('break-even is null when later dividends alone beat the FD', () => {
+  assert.equal(breakEvenBid(chit(), 2, 0.075, { futurePct: 5 }), null);
 });

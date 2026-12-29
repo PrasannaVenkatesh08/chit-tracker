@@ -39,7 +39,7 @@ progress { width: 100%; height: 8px; accent-color: var(--brand); }
 
 .months li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; }
 .months li.paid { border-left: 4px solid var(--good); }
-.row-btn { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 2.2rem 1fr auto; gap: 2px 8px; padding: 10px 12px; cursor: pointer; }
+.row-btn { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 5.2rem 1fr auto; gap: 2px 8px; padding: 10px 12px; cursor: pointer; }
 .row-btn .m { font-weight: 700; }
 .row-btn .a { text-align: right; font-weight: 600; }
 .row-btn .x { grid-column: 2 / 4; color: var(--muted); font-size: .85rem; }
@@ -74,3 +74,17 @@ dialog h2 { margin: 0 0 4px; color: var(--fg); text-transform: none; font-size: 
 .field.check { flex-direction: row; align-items: center; gap: 10px; color: var(--fg); }
 .field.check input { width: 22px; height: 22px; }
 select { font: inherit; font-size: 16px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); width: 100%; }
+
+/* detailed walkthrough */
+.panel h3 { margin: 20px 0 6px; font-size: 1rem; }
+.panel p { margin: 6px 0; }
+.kv.total { background: rgba(15, 118, 110, .1); padding: 9px 8px; border-radius: 8px; border-bottom: 0; }
+.kv.total strong { font-size: 1.05rem; }
+.tbl-wrap { overflow-x: auto; margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: .82rem; }
+th, td { padding: 7px 9px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; background: var(--bg); }
+th:first-child, td:first-child { text-align: left; }
+tr.total td { font-weight: 700; border-bottom: 0; }
+td.good { color: var(--good); font-weight: 700; }
+td.bad { color: var(--bad); font-weight: 700; }

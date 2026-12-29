@@ -13,8 +13,8 @@ const CHIT_FIELDS = [
   { key: 'name', label: 'Chit name', required: true },
   { key: 'agent', label: 'Agent / foreman' },
   { key: 'value', label: 'Chit value (₹)', type: 'number', required: true, min: 1 },
-  { key: 'members', label: 'Members = months', type: 'number', required: true, min: 3, step: 1 },
-  { key: 'startDate', label: 'Month 1 date (agent takes the pot)', type: 'date', required: true },
+  { key: 'members', label: 'Members (= number of auctions)', type: 'number', required: true, min: 3, step: 1 },
+  { key: 'startDate', label: 'Auction 1 date (agent takes the pot)', type: 'date', required: true },
   { key: 'notes', label: 'Notes', type: 'textarea' },
 ];
 
@@ -53,19 +53,19 @@ async function editMonth(chit, n) {
       { key: 'bid', label: 'Lowest (winning) bid (₹)', type: 'number', min: 0 },
       { key: 'winner', label: 'Who won the auction?', type: 'select', options: WINNERS },
     ] : []),
-    { key: 'paid', label: `I paid this month (expected ${money(row.expected)})`, type: 'checkbox' },
+    { key: 'paid', label: `I paid for this auction (expected ${money(row.expected)})`, type: 'checkbox' },
     { key: 'paidDate', label: 'Paid on', type: 'date' },
     { key: 'paidOverride', label: 'Amount actually paid, only if different (₹)', type: 'number', min: 0 },
   ];
   const res = await openForm({
-    title: `Month ${n} · ${fmtDate(row.due)}`, fields,
+    title: `Auction ${n} · ${fmtDate(row.due)}`, fields,
     values: { ...e, paidDate: e.paidDate ?? todayISO() },
     extra: [{ label: 'Clear', run: () => { delete chit.entries[n]; persist(); } }],
   });
   if (!res) return;
   if (res.bid != null && res.bid > chit.value) return toast('Bid can not be more than the chit value.');
   const alreadyMine = Object.keys(chit.entries).find((m) => Number(m) !== n && chit.entries[m].winner === 'me');
-  if (res.winner === 'me' && alreadyMine) return toast(`You already took this chit in month ${alreadyMine}.`);
+  if (res.winner === 'me' && alreadyMine) return toast(`You already took this chit in auction ${alreadyMine}.`);
   const clean = Object.fromEntries(Object.entries(res).filter(([, v]) => v !== null && v !== '' && v !== false));
   if (Object.keys(clean).length) chit.entries[n] = clean;
   else delete chit.entries[n];
@@ -88,7 +88,7 @@ function dashboardView() {
     p.upcoming.length > 0 && h('h2', {}, 'Next dues'),
     h('ul', { class: 'list' }, p.upcoming.slice(0, 5).map(({ chit, due, overdue }) =>
       h('li', { class: overdue ? 'overdue' : '' },
-        h('a', { href: `#/chit/${chit.id}` }, `${chit.name} · month ${due.month}`),
+        h('a', { href: `#/chit/${chit.id}` }, `${chit.name} · auction ${due.month}`),
         h('span', {}, `${fmtDate(due.date)} · ${money(due.amount)}`)))),
     h('h2', {}, 'My chits'),
     db.chits.length === 0 && h('p', { class: 'empty' }, 'No chits yet. Tap "+ Add chit" to start.'),
@@ -103,9 +103,9 @@ function chitCard(chit) {
     h('a', { class: 'card', href: `#/chit/${chit.id}` },
       h('div', { class: 'card-top' },
         h('strong', {}, chit.name),
-        h('span', { class: `pill ${taken ? 'good' : ''}` }, taken ? `Taken in month ${s.takenMonth}` : 'Not taken')),
+        h('span', { class: `pill ${taken ? 'good' : ''}` }, taken ? `Taken in auction ${s.takenMonth}` : 'Not taken')),
       h('progress', { max: chit.members, value: s.paidCount }),
-      h('small', {}, `${s.paidCount}/${chit.members} paid · ${money(installmentOf(chit))}/mo · value ${money(chit.value)}`)));
+      h('small', {}, `${s.paidCount}/${chit.members} paid · ${money(installmentOf(chit))} per auction · value ${money(chit.value)}`)));
 }
 
 function monthRow(chit, r) {
@@ -122,7 +122,7 @@ function monthRow(chit, r) {
   const amount = r.paid ? `Paid ${money(r.paidAmount)}` : `${overdue ? 'Overdue' : 'Due'} ${money(r.expected)}`;
   return h('li', { class: r.paid ? 'paid' : overdue ? 'overdue' : '' },
     h('button', { class: 'row-btn', onclick: () => editMonth(chit, r.n) },
-      h('span', { class: 'm' }, `#${r.n}`),
+      h('span', { class: 'm' }, `Auction ${r.n}`),
       h('span', { class: 'd' }, fmtDate(r.due)),
       h('span', { class: 'a' }, amount),
       h('span', { class: 'x' }, detail)));
@@ -135,7 +135,7 @@ function chitView(chit) {
       h('a', { href: '#/', class: 'back' }, '‹ Back'),
       h('button', { class: 'btn ghost small', onclick: () => addOrEditChit(chit) }, 'Edit')),
     h('h1', {}, chit.name),
-    h('p', { class: 'sub' }, [chit.agent, `${chit.members} members · ${money(installmentOf(chit))}/mo`, `Started ${fmtDate(chit.startDate)}`].filter(Boolean).join(' · ')),
+    h('p', { class: 'sub' }, [chit.agent, `${chit.members} members · ${money(installmentOf(chit))} per auction`, `Started ${fmtDate(chit.startDate)}`].filter(Boolean).join(' · ')),
     h('div', { class: 'stats' },
       stat('Paid', money(s.totalPaid)),
       stat('Prize', money(s.totalPrize)),
@@ -145,7 +145,7 @@ function chitView(chit) {
       stat('XIRR', pct(s.irr))),
     decisionCard(chit),
     chit.notes && h('p', { class: 'notes' }, chit.notes),
-    h('h2', {}, 'Months'),
+    h('h2', {}, 'Auctions'),
     h('ul', { class: 'months' }, rows(chit).map((r) => monthRow(chit, r))));
 }
 

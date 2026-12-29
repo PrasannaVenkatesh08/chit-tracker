@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rows, summarize, takenMonth } from '../js/calc.js';
-import { analyzeTakeNow, breakEvenBid, scenarios } from '../js/decision.js';
+import { analyze, schedule, breakEvenBid, compareAuctions, costOfTaking, takeVsWait } from '../js/decision.js';
 
 // The worked example: 2L chit, 10 members, 20K installment.
 const chit = (entries = {}) => ({ value: 200000, members: 10, startDate: '2025-01-05', entries });
@@ -55,55 +55,81 @@ test('summary: paid / prize / net', () => {
   assert.equal(s.net, 170000 - 55000);
 });
 
-test('decision: a 40K discount in month 2 is a bad deal vs 7.5% FD', () => {
-  const a = analyzeTakeNow(chit(), 2, 160000, 0.075);
-  assert.equal(a.take, false);
-  assert.ok(a.impliedRate > 0.075);
+const near = (actual, expected, tol = 0.005) =>
+  assert.ok(Math.abs(actual - expected) <= tol, `${actual} not within ${tol} of ${expected}`);
+
+test('wait path: 20K, then 17.5K x 8, then 20K = 1,80,000 in; 2L out', () => {
+  const { rows } = schedule(chit(), 2, 180000);
+  assert.deepEqual(rows.map((r) => r.waitPay), [20000, ...Array(8).fill(17500), 20000]);
+  const a = analyze(chit(), 2, 180000);
+  assert.equal(a.waitPaid, 180000);
+  assert.equal(a.waitGot, 200000);
+  assert.equal(a.waitProfit, 20000);
 });
 
-test('decision: zero discount always beats the FD', () => {
-  assert.equal(analyzeTakeNow(chit(), 2, 200000, 0.075).take, true);
+test('take at auction 2 for 1.8L: pays 20K every auction (2L in), gets 1.8L', () => {
+  const a = analyze(chit(), 2, 180000);
+  assert.deepEqual(a.rows.map((r) => r.takePay), Array(10).fill(20000));
+  assert.equal(a.takePaid, 200000);
+  assert.equal(a.takeGot, 180000);
+  assert.equal(a.rows[1].takeGet, 180000);
+});
+
+test('taking at auction 5 pays the waiter amount before auction 5, full after', () => {
+  const rows = schedule(chit(), 5, 190000).rows;
+  assert.equal(rows[3].takePay, rows[3].waitPay);   // auction 4: same as waiting
+  assert.equal(rows[4].takePay, 20000);             // auction 5 on: full installment
+  assert.equal(rows[4].takeGet, 190000);
+});
+
+test('waiting earns roughly 30% a year on your own money (1.8L in, 2L out)', () => {
+  const r = analyze(chit(), 2, 180000).waitReturn;
+  assert.ok(r > 0.25 && r < 0.35, `waitReturn=${r}`);
+});
+
+test('taking at 1.8L in auction 2 costs about 37.5% a year vs waiting', () => {
+  near(costOfTaking(chit(), 2, 180000), 0.375, 0.01);
+});
+
+test('at 8..18% an investment never beats waiting (take is worse every time)', () => {
+  const a = analyze(chit(), 2, 180000);
+  assert.deepEqual(a.byRate.map((r) => r.rate), [8, 10, 12, 15, 18]);
+  assert.ok(a.byRate.every((r) => !r.take && r.waitProfit > r.takeProfit));
+});
+
+test('taking only wins when the investment return exceeds the cost', () => {
+  assert.ok(takeVsWait(chit(), 2, 180000, 0.30) < 0);
+  assert.ok(takeVsWait(chit(), 2, 180000, 0.45) > 0);
+});
+
+test('zero discount: taking early always wins', () => {
+  assert.ok(analyze(chit(), 2, 200000).byRate.every((r) => r.take));
 });
 
 test('break-even bid is the exact tipping point', () => {
-  const be = breakEvenBid(chit(), 2, 0.075);
-  assert.ok(be > 190000 && be < 200000, `be=${be}`);
-  assert.equal(analyzeTakeNow(chit(), 2, be + 1, 0.075).take, true);
-  assert.equal(analyzeTakeNow(chit(), 2, be - 1, 0.075).take, false);
+  const be = breakEvenBid(chit(), 2, 0.18);
+  assert.ok(be > 185000 && be < 200000, `be=${be}`);
+  assert.ok(takeVsWait(chit(), 2, be + 1, 0.18) > 0);
+  assert.ok(takeVsWait(chit(), 2, be - 1, 0.18) < 0);
 });
 
-test('later auctions assume the SAME dividend per person (2.5K every time)', () => {
-  const a = analyzeTakeNow(chit(), 2, 180000, 0.075);
-  assert.deepEqual(a.steps.map((s) => s.dividend), Array(8).fill(2500));
-  assert.equal(a.steps.at(-1).sharers, 1);
-  assert.equal(a.steps.at(-1).discount, 2500);     // implied discount shrinks with fewer people
+test('recorded bids replace the constant-dividend assumption', () => {
+  const c = chit({ 5: { bid: 170000, winner: 'other' } });  // 30K / 5 = 6K each
+  const row = schedule(c, 2, 180000).rows[4];
+  assert.equal(row.dividend, 6000);
+  assert.equal(row.origin, 'recorded');
 });
 
-test('recorded later bids override the assumption', () => {
-  const c = chit({ 5: { bid: 170000, winner: 'other' } });   // 30K / 5 = 6K each
-  const a = analyzeTakeNow(c, 2, 180000, 0.075);
-  assert.equal(a.steps.find((s) => s.m === 5).dividend, 6000);
-  assert.equal(a.steps.find((s) => s.m === 5).origin, 'recorded');
+test('an explicit later dividend overrides the assumption', () => {
+  const rows = schedule(chit(), 2, 180000, { futureDividend: 1000 }).rows;
+  assert.equal(rows[1].dividend, 2500);   // tested auction stays real
+  assert.equal(rows[2].dividend, 1000);
 });
 
-test('an explicit later dividend overrides the auto value', () => {
-  const a = analyzeTakeNow(chit(), 2, 180000, 0.075, { futureDividend: 1000 });
-  assert.equal(a.steps[0].dividend, 2500);          // this auction stays real
-  assert.equal(a.steps[1].dividend, 1000);
-});
-
-test('lower later dividends make taking early less costly', () => {
-  const high = analyzeTakeNow(chit(), 2, 180000, 0.075, { futureDividend: 4000 }).gain;
-  const low = analyzeTakeNow(chit(), 2, 180000, 0.075, { futureDividend: 500 }).gain;
-  assert.ok(low > high);
-});
-
-test('what-if table covers each discount percentage', () => {
-  const rows = scenarios(chit(), 2, 0.075, [10, 12, 15, 20]);
-  assert.deepEqual(rows.map((r) => r.bid), [180000, 176000, 170000, 160000]);
-  assert.ok(rows[0].gain > rows[3].gain);
-});
-
-test('break-even is null when later dividends alone beat the FD', () => {
-  assert.equal(breakEvenBid(chit(), 2, 0.075, { futureDividend: 5000 }), null);
+test('overview: likely bids rise as fewer members share a constant dividend', () => {
+  const rows = compareAuctions(chit(), 2500);
+  assert.equal(rows.length, 8);
+  assert.equal(rows[0].bid, 180000);   // auction 2: 2L - 2.5K x 8
+  assert.equal(rows[7].bid, 197500);   // auction 9: 2L - 2.5K x 1
+  assert.ok(rows.every((r) => r.cost > 0.3));
 });

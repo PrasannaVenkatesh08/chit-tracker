@@ -58,17 +58,20 @@ Example: 2L chit, 10 members, 10 months, installment = 2L / 10 = 20K.
 Each month you only record the **lowest bid**, **who won** and whether **you paid**. Dividends and your
 installment are worked out for you.
 
-### Should I take it? (FD test)
+### Should I take it?
 
-For a month and a bid, the app compares two paths:
+The card compares two paths using plain cash flows (example: 2L chit, bid 1.8L in auction 2,
+so each non-taker gets 2.5K, assumed to repeat at every later auction):
 
-1. **Take now**, put the money in an FD at your rate, and give up the future dividends.
-2. **Wait** and collect the full pot in the last month.
+- **Wait (be the last member)**: pay 20K at auction 1, 17.5K at auctions 2 to 9, 20K at auction 10.
+  You put in 1,80,000 and get 2,00,000. The card shows the yearly interest that earns (about 31.6%).
+- **Take at auction t for price X**: pay what the waiter pays until auction t, then the full 20K
+  every auction, and get X at auction t. It shows the yearly cost of that versus waiting (about 37.5%).
 
-It shows the rupee difference at the end, the implied yearly cost of taking now, and a **break-even bid**
-(do not accept less than that). Rule: if taking now does not lose money against the FD, take it.
-Months with no recorded bid assume the same discount as the month you are testing.
-Set your FD rate in Settings (default 7.5%).
+It then compares both paths if the money is invested at 8%, 10%, 12%, 15% and 18%
+("profit compared with investing every installment at that return"), the lowest bid worth taking at
+each return, and what taking at each of the other auctions would look like.
+Recorded bids always replace the constant-dividend assumption.
 
 ## Tests
 

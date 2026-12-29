@@ -5,6 +5,7 @@ import { decisionCard } from './decision-view.js';
 import { settingsView } from './settings-view.js';
 
 let db = load();
+let chitTab = 'auctions';
 const root = document.getElementById('app');
 const persist = () => { save(db); render(); };
 
@@ -72,6 +73,14 @@ async function editMonth(chit, n) {
   persist();
 }
 
+function togglePaid(chit, n) {
+  const e = (chit.entries[n] ??= {});
+  if (e.paid) { delete e.paid; delete e.paidDate; }
+  else { e.paid = true; e.paidDate = todayISO(); }
+  if (!Object.keys(e).length) delete chit.entries[n];
+  persist();
+}
+
 // ---------- views ----------
 const stat = (label, value, tone = '') =>
   h('div', { class: `stat ${tone}` }, h('span', { class: 'label' }, label), h('strong', {}, value));
@@ -114,39 +123,48 @@ function monthRow(chit, r) {
   let detail;
   if (r.n === 1) detail = 'Agent takes the pot';
   else if (r.n === N) detail = r.winner === 'me' ? `You take the full ${money(chit.value)}` : 'Last member takes the full pot';
-  else if (r.bid == null) detail = 'Auction not recorded';
+  else if (r.bid == null) detail = 'Bid not recorded yet';
   else {
-    detail = [`Bid ${money(r.bid)}`, r.winner === 'me' ? `You get ${money(r.bid)}` : r.winner ? 'Someone else won' : null,
+    detail = [`Bid ${money(r.bid)}`, r.winner === 'me' ? 'You won' : r.winner ? 'Someone else won' : null,
       r.myDividend ? `Dividend ${money(r.myDividend)}` : null].filter(Boolean).join(' · ');
   }
-  const amount = r.paid ? `Paid ${money(r.paidAmount)}` : `${overdue ? 'Overdue' : 'Due'} ${money(r.expected)}`;
   return h('li', { class: r.paid ? 'paid' : overdue ? 'overdue' : '' },
     h('button', { class: 'row-btn', onclick: () => editMonth(chit, r.n) },
       h('span', { class: 'm' }, `Auction ${r.n}`),
-      h('span', { class: 'd' }, fmtDate(r.due)),
-      h('span', { class: 'a' }, amount),
-      h('span', { class: 'x' }, detail)));
+      h('span', { class: 'a' }, money(r.paid ? r.paidAmount : r.expected)),
+      h('span', { class: 'x' }, `${fmtDate(r.due)}${overdue ? ' · overdue' : ''} · ${detail}`)),
+    h('button', {
+      class: `paid-toggle ${r.paid ? 'on' : ''}`, 'aria-pressed': String(r.paid),
+      'aria-label': `${r.paid ? 'Unmark' : 'Mark'} auction ${r.n} as paid`,
+      onclick: () => togglePaid(chit, r.n),
+    }, r.paid ? 'Paid' : 'Mark paid'));
 }
+
+const TABS = [['auctions', 'Auctions'], ['decide', 'Should I take it?']];
 
 function chitView(chit) {
   const s = summarize(chit);
+  const tabs = h('div', { class: 'tabs', role: 'tablist' }, TABS.map(([id, label]) =>
+    h('button', {
+      role: 'tab', class: 'tab', 'aria-selected': String(chitTab === id),
+      onclick: () => { chitTab = id; render(); },
+    }, label)));
   return h('section', {},
     h('div', { class: 'toolbar' },
       h('a', { href: '#/', class: 'back' }, '‹ Back'),
       h('button', { class: 'btn ghost small', onclick: () => addOrEditChit(chit) }, 'Edit')),
     h('h1', {}, chit.name),
-    h('p', { class: 'sub' }, [chit.agent, `${chit.members} members · ${money(installmentOf(chit))} per auction`, `Started ${fmtDate(chit.startDate)}`].filter(Boolean).join(' · ')),
-    h('div', { class: 'stats' },
+    h('p', { class: 'sub' }, [chit.agent, `${chit.members} members`, `${money(installmentOf(chit))} per auction`].filter(Boolean).join(' · ')),
+    h('div', { class: 'stats three' },
       stat('Paid', money(s.totalPaid)),
-      stat('Prize', money(s.totalPrize)),
-      stat('Net', money(s.net), netTone(s.net)),
-      stat('Dividends got', money(s.totalDividend)),
-      stat('Still to pay (max)', money(s.remainingExpected)),
-      stat('XIRR', pct(s.irr))),
-    decisionCard(chit),
+      stat('Received', money(s.totalPrize)),
+      stat('Net', money(s.net), netTone(s.net))),
+    h('p', { class: 'sub small' }, `Dividends got ${money(s.totalDividend)} · still to pay up to ${money(s.remainingExpected)} · XIRR ${pct(s.irr)}`),
     chit.notes && h('p', { class: 'notes' }, chit.notes),
-    h('h2', {}, 'Auctions'),
-    h('ul', { class: 'months' }, rows(chit).map((r) => monthRow(chit, r))));
+    tabs,
+    chitTab === 'decide'
+      ? decisionCard(chit)
+      : h('ul', { class: 'months' }, rows(chit).map((r) => monthRow(chit, r))));
 }
 
 // ---------- router ----------
@@ -154,6 +172,7 @@ function render() {
   const [, route, id] = location.hash.split('/');
   const chit = db.chits.find((c) => c.id === id);
   let view;
+  if (route !== 'chit') chitTab = 'auctions';
   if (route === 'settings') view = settingsView(db, (doc) => { db = doc; render(); });
   else if (route === 'chit' && chit) view = chitView(chit);
   else view = dashboardView();

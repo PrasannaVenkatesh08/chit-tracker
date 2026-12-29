@@ -9,40 +9,28 @@
 // Everything before auction t is identical on both paths, so only these differences matter.
 // All money is valued at auction N (the end), growing at the FD rate.
 //
-// Dividends are NOT constant: dividend(m) = discount(m) / (N - m), so even with a steady discount
-// the per-person dividend grows as fewer members are left to share it. Discounts for auctions that
-// have not happened yet are estimated: recorded bids win, then your "average later discount" input,
-// then the average of the discounts recorded so far, then the discount being tested.
+// Assumption (by design): the dividend PER PERSON at later auctions equals the dividend at the
+// auction being tested (e.g. Rs 2,500 every time). Auctions that already have a recorded bid use
+// the real number. You can override the assumed per-person dividend.
 import { bidOf } from './calc.js';
 
 export const monthlyRate = (annual) => (1 + annual) ** (1 / 12) - 1;
 
-/** Average discount (in rupees) over the auctions recorded so far, or null if none. */
-export function averageRecordedDiscount(chit) {
-  const found = [];
-  for (let m = 2; m < chit.members; m++) {
-    const bid = bidOf(chit, m);
-    if (bid != null) found.push(chit.value - bid);
-  }
-  return found.length ? found.reduce((a, b) => a + b, 0) / found.length : null;
-}
-
-/** Dividend you would collect at each auction t..N-1 if you waited, with where each number came from. */
-function projectDividends(chit, t, bid, futurePct) {
+/** The dividend you would collect at each auction t..N-1 if you waited, and where each came from. */
+function projectDividends(chit, t, bid, futureDividend) {
   const { members: N, value: V } = chit;
-  const thisDiscount = V - bid;
-  const guess = futurePct != null ? (V * futurePct) / 100 : averageRecordedDiscount(chit) ?? thisDiscount;
-  const source = futurePct != null ? 'your estimate' : averageRecordedDiscount(chit) != null ? 'average of recorded' : 'same as this auction';
+  const thisDividend = (V - bid) / (N - t);
+  const assumed = futureDividend ?? thisDividend;
   const steps = [];
   for (let m = t; m < N; m++) {
     const known = m === t ? null : bidOf(chit, m);
-    let discount = guess;
-    let origin = source;
-    if (m === t) { discount = thisDiscount; origin = 'tested bid'; }
-    else if (known != null) { discount = V - known; origin = 'recorded'; }
-    steps.push({ m, origin, discount, sharers: N - m, dividend: discount / (N - m) });
+    let dividend = assumed;
+    let origin = futureDividend != null ? 'your estimate' : 'same as this auction';
+    if (m === t) { dividend = thisDividend; origin = 'tested bid'; }
+    else if (known != null) { dividend = (V - known) / (N - m); origin = 'recorded'; }
+    steps.push({ m, origin, dividend, sharers: N - m, discount: dividend * (N - m) });
   }
-  return { steps, guess, source };
+  return { steps, assumed };
 }
 
 /** Yearly cost of "borrowing" the pot now instead of waiting (bisection on the monthly rate). */
@@ -64,13 +52,13 @@ function impliedYearlyCost(chit, t, bid, steps) {
 }
 
 /**
- * Full step-by-step comparison. opts.futurePct = expected average discount (% of value) in
- * auctions that have not happened yet; leave undefined for "auto".
+ * Full step-by-step comparison. opts.futureDividend = rupees each non-taker is assumed to get at
+ * auctions not yet held; leave undefined to reuse this auction's dividend.
  */
 export function analyzeTakeNow(chit, t, bid, annualRate, opts = {}) {
   const { members: N, value: V } = chit;
   const i = monthlyRate(annualRate);
-  const { steps: raw, guess, source } = projectDividends(chit, t, bid, opts.futurePct ?? null);
+  const { steps: raw, assumed } = projectDividends(chit, t, bid, opts.futureDividend ?? null);
   const steps = raw.map((s) => ({ ...s, dividendFv: s.dividend * (1 + i) ** (N - s.m) }));
   const bidFv = bid * (1 + i) ** (N - t);
   const lostFv = steps.reduce((s, x) => s + x.dividendFv, 0);
@@ -85,15 +73,14 @@ export function analyzeTakeNow(chit, t, bid, annualRate, opts = {}) {
     fvAtEnd, gain,
     take: gain >= 0,
     impliedRate: impliedYearlyCost(chit, t, bid, raw),
-    futureDiscount: guess,
-    futureDiscountPct: (guess / V) * 100,
-    futureSource: source,
+    assumedDividend: assumed,
+    assumedSource: opts.futureDividend != null ? 'your estimate' : 'same as this auction',
   };
 }
 
 /**
  * Lowest bid in auction t at which taking the chit still beats (or ties) the FD.
- * Returns null when even a zero-discount bid loses (the later dividends alone beat the FD).
+ * Returns null when even a zero-discount bid loses.
  */
 export function breakEvenBid(chit, t, annualRate, opts = {}) {
   const wins = (bid) => analyzeTakeNow(chit, t, bid, annualRate, opts).gain >= 0;

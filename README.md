@@ -13,7 +13,7 @@ gh repo create chit-tracker --public --source=. --push
 gh api -X POST repos/:owner/chit-tracker/pages -f "source[branch]=main" -f "source[path]=/"
 ```
 
-The site appears at `https://<your-user>.github.io/chit-tracker/` after a minute.
+The site appears at `https://prasannavenkatesh08.github.io/chit-tracker/` after a minute.
 The repo contains only code. Your financial data never goes in git, it stays on your phone and in your Drive.
 
 ## 2. Install on iPhone
@@ -28,7 +28,7 @@ The repo contains only code. Your financial data never goes in git, it stays on 
 2. **APIs & Services > Library**: enable **Google Drive API**.
 3. **OAuth consent screen**: External, add yourself as a *test user*.
 4. **Credentials > Create credentials > OAuth client ID > Web application**.
-   Under *Authorised JavaScript origins* add `https://<your-user>.github.io`.
+   Under *Authorised JavaScript origins* add `https://prasannavenkatesh08.github.io`.
 5. Copy the Client ID, then open the app, go to **Settings & sync**, paste it, and tap **Back up to Drive**.
 
 The app only asks for the `drive.appdata` scope. It can't see any of your other Drive files.

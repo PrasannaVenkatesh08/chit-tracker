@@ -3,6 +3,7 @@ import { summarize, portfolio, rows, entryOf, installmentOf, todayISO } from './
 import { load, save, newId } from './store.js';
 import { decisionCard } from './decision-view.js';
 import { settingsView } from './settings-view.js';
+import { APP_VERSION } from './version.js';
 
 let db = load();
 let chitTab = 'auctions';
@@ -178,7 +179,8 @@ function render() {
   else view = dashboardView();
   root.replaceChildren(
     h('header', { class: 'top' }, h('a', { href: '#/' }, 'Chit Tracker'), h('a', { href: '#/settings' }, 'Settings & sync')),
-    view);
+    view,
+    h('footer', { class: 'version' }, `Version ${APP_VERSION}`));
   window.scrollTo(0, 0);
 }
 

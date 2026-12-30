@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rows, summarize, takenMonth, dueDate } from '../js/calc.js';
-import { analyze, schedule, breakEvenBid, compareAuctions, costOfTaking, takeVsWait } from '../js/decision.js';
+import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait } from '../js/decision.js';
 
 // The worked example: 2L chit, 10 members, 20K installment.
 const chit = (entries = {}) => ({ value: 200000, members: 10, startDate: '2025-01-05', entries });
@@ -87,14 +87,15 @@ test('waiting earns roughly 30% a year on your own money (1.8L in, 2L out)', () 
   assert.ok(r > 0.25 && r < 0.35, `waitReturn=${r}`);
 });
 
-test('taking at 1.8L in auction 2 costs about 37.5% a year vs waiting', () => {
-  near(costOfTaking(chit(), 2, 180000), 0.375, 0.01);
+test('taking at 1.8L in auction 2 needs about 35% a year to tie with waiting', () => {
+  // wait profit 20K, take pays 2L in total: the 1.8L must grow to 2.2L in 8 months
+  near(breakEvenRate(chit(), 2, 180000), 1.2222 ** 1.5 - 1, 0.002);
 });
 
-test('at 8..18% an investment never beats waiting (take is worse every time)', () => {
+test('returns tested: 5, 8, 10, 12, 15, 18 - taking never beats waiting at 1.8L', () => {
   const a = analyze(chit(), 2, 180000);
-  assert.deepEqual(a.byRate.map((r) => r.rate), [8, 10, 12, 15, 18]);
-  assert.ok(a.byRate.every((r) => !r.take && r.takeFinal < r.waitFinal));
+  assert.deepEqual(a.byRate.map((r) => r.rate), [5, 8, 10, 12, 15, 18]);
+  assert.ok(a.byRate.every((r) => !r.take && r.takeProfit < r.waitProfit));
 });
 
 test('taking only wins when the investment return exceeds the cost', () => {
@@ -131,19 +132,16 @@ test('overview: likely bids rise as fewer members share a constant dividend', ()
   assert.equal(rows.length, 8);
   assert.equal(rows[0].bid, 180000);   // auction 2: 2L - 2.5K x 8
   assert.equal(rows[7].bid, 197500);   // auction 9: 2L - 2.5K x 1
-  assert.ok(rows.every((r) => r.cost > 0.3));
+  assert.ok(rows.every((r) => r.needs > 0.3));
 });
 
-test('final amounts: take = invested bid; wait = 2L pot + dividends grown at the same return', () => {
+test('final profit: wait = pot - what you paid; take = invested bid - what you paid', () => {
   const a = analyze(chit(), 2, 180000);
-  const r = a.byRate[0];                                      // 8%
+  const r = a.byRate.find((x) => x.rate === 8);
   assert.equal(a.months, 8);
-  assert.equal(a.dividendsNominal, 20000);                    // 2.5K x 8
-  assert.equal(r.takeFinal, r.bidFv);
-  near(r.waitFinal, 200000 + r.extraFv, 0.001);
-  near(r.takeFinal - r.waitFinal, takeVsWait(chit(), 2, 180000, 0.08), 0.001);
-  assert.ok(r.bidFv > 189000 && r.bidFv < 190000);            // 1.8L for 8 months at 8%
-  assert.ok(r.extraFv > 20000 && r.extraFv < 21000);          // 20K of dividends plus a little interest
+  assert.equal(r.waitProfit, 20000);                          // 2L pot - 1.8L paid
+  near(r.takeProfit, 180000 * 1.08 ** (8 / 12) - 200000, 0.01); // 1.8L grown 8 months - 2L paid
+  near(r.takeProfit - r.waitProfit, takeVsWait(chit(), 2, 180000, 0.08), 0.001);
 });
 
 test('auctions every 4 months: 8 auctions left = 32 months of interest', () => {
@@ -151,24 +149,49 @@ test('auctions every 4 months: 8 auctions left = 32 months of interest', () => {
   const a = analyze(c, 2, 180000);
   assert.equal(a.months, 32);
   assert.equal(a.auctionsLeft, 8);
-  near(a.byRate[0].bidFv, 180000 * 1.08 ** (32 / 12), 0.01);   // 1.8L at 8% for 32 months
+  near(a.byRate.find((r) => r.rate === 8).bidFv, 180000 * 1.08 ** (32 / 12), 0.01);   // 1.8L at 8% for 32 months
   assert.equal(dueDate(c, 2), '2025-05-05');                     // second auction is 4 months after the first
   assert.equal(dueDate(c, 3), '2025-09-05');
 });
 
-test('longer gaps make taking early cheaper per year and easier to win', () => {
+test('longer gaps make taking early easier to win', () => {
   const monthly = analyze(chit(), 2, 180000);
   const fourMonthly = analyze({ ...chit(), frequency: 4 }, 2, 180000);
-  assert.ok(fourMonthly.takeCost < monthly.takeCost);
-  assert.ok(fourMonthly.byRate[4].takeFinal - fourMonthly.byRate[4].waitFinal > monthly.byRate[4].takeFinal - monthly.byRate[4].waitFinal);
+  assert.ok(fourMonthly.breakEvenRate < monthly.breakEvenRate);
 });
 
-test('savings table: waiter pays less each auction, savings add up to the dividends', () => {
-  const c = { value: 600000, members: 12, startDate: '2025-01-05', frequency: 4, entries: {} };
-  const a = analyze(c, 2, 520000);
-  assert.equal(a.savings.length, 10);                                  // auctions 2..11
-  assert.ok(a.savings.every((x) => x.save === 8000 && x.takePay - x.waitPay === 8000));
-  assert.equal(a.savings[0].monthsLeft, 40);
-  near(a.savings.reduce((s, x) => s + x.grown, 0), 92373, 1);          // 8% interest on each 8,000
-  near(a.byRate[0].extraFv, 92373, 1);
+const big = () => ({ value: 600000, members: 12, startDate: '2025-01-05', frequency: 4, entries: {} });
+
+test('6L chit, 5.2L bid at auction 2, every 4 months: money in and out, no reinvested dividends', () => {
+  const a = analyze(big(), 2, 520000);
+  assert.equal(a.waitPaid, 520000);          // 50K + 42K x 10 + 50K
+  assert.equal(a.takePaid, 600000);          // 50K x 12
+  assert.equal(a.waitProfit, 80000);
+  const r = a.byRate.find((x) => x.rate === 8);
+  near(r.bidFv, 672072, 1);                  // 5.2L for 40 months at 8%
+  near(r.takeProfit, 72072, 1);              // 6,72,072 back - 6,00,000 paid
+  assert.equal(r.take, false);               // 72,072 < 80,000
+  near(a.breakEvenRate, (680000 / 520000) ** (1 / (40 / 12)) - 1, 1e-9);
+});
+
+test('taking at auction 3: the auction-2 payment is already reduced by its dividend', () => {
+  const rows = schedule(chit(), 3, 170000).rows;
+  assert.ok(rows[1].takePay < 20000);        // auction 2 paid less than the full 20K
+  assert.equal(rows[1].takePay, rows[1].waitPay);
+  assert.equal(rows[2].takePay, 20000);      // full installment from the auction you take
+});
+
+test('tax: charged on the interest of the invested bid, at the slab rate', () => {
+  const none = analyze(big(), 2, 520000).byRate.find((x) => x.rate === 8);
+  const taxed = analyze(big(), 2, 520000, { tax: 0.3 }).byRate.find((x) => x.rate === 8);
+  near(taxed.interest, 152072, 1);
+  near(taxed.taxDue, 0.3 * 152072, 1);       // 45,622
+  near(taxed.takeProfit, none.takeProfit - taxed.taxDue, 0.01);
+  assert.equal(taxed.waitProfit, none.waitProfit);   // waiting invests nothing, so no tax there
+  assert.equal(analyze(big(), 2, 520000).tax, 0);
+});
+
+test('tax raises the return you need and the bid you need', () => {
+  assert.ok(breakEvenRate(big(), 2, 520000, { tax: 0.3 }) > breakEvenRate(big(), 2, 520000));
+  assert.ok(breakEvenBid(big(), 2, 0.1, { tax: 0.3 }) > breakEvenBid(big(), 2, 0.1));
 });

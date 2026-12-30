@@ -1,6 +1,9 @@
 import { h, money, pct, fmtDate } from './dom.js';
 import { analyze, compareAuctions, RATES } from './decision.js';
 import { summarize, bidOf, dueDate } from './calc.js';
+import { getTaxSlab, setTaxSlab } from './store.js';
+
+export const TAX_SLABS = [5, 10, 15, 20, 30];
 
 const dash = (n) => (n ? money(n) : '-');
 
@@ -23,7 +26,7 @@ function answer(a) {
   const [first, last] = [RATES[0], RATES.at(-1)];
   let word = 'WAIT';
   let first_line = `Waiting wins at every return from ${first}% to ${last}%.`;
-  let second_line = `Taking early only pays if your money grows more than ${pct(a.takeCost)} a year.`;
+  let second_line = `Taking early only pays if your money grows more than ${pct(a.breakEvenRate)} a year.`;
   if (winning.length === RATES.length) {
     word = 'TAKE';
     first_line = `Taking now wins at every return from ${first}% to ${last}%.`;
@@ -45,47 +48,51 @@ function twoChoices(chit, t, bid, a) {
     h('div', { class: 'two' },
       h('div', { class: 'box' },
         h('h4', {}, `1. Wait till auction ${N}`),
+        line('You pay in total', money(a.waitPaid)),
+        line('How', `smaller payment from auction 2 (dividend taken off)`),
         line(`Chit pays you at auction ${N}`, money(chit.value)),
-        line('You pay less on the way (saved)', money(a.dividendsNominal)),
-        line('You end with', money(chit.value + a.dividendsNominal), 'total')),
+        line('Profit', money(a.waitProfit), 'total')),
       h('div', { class: 'box' },
         h('h4', {}, `2. Take now (auction ${t})`),
+        line('You pay in total', money(a.takePaid)),
+        line('How', `full installment from auction ${t}, no dividend`),
         line('You get today', money(bid)),
         line('You invest it for', monthsText(a.months)),
         line('How that adds up', `${a.auctionsLeft} auctions × ${a.gapMonths} month${a.gapMonths === 1 ? '' : 's'}`),
-        line('After you take it', 'full installment'),
-        line('You end with', `${money(bid)} + interest`, 'total'))));
+        line('Profit', `interest − ${money(a.takePaid - bid)}`, 'total'))));
 }
 
 /** Step 3: add interest at different returns and compare. One small card per return (no wide table). */
-function rateCard(chit, bid, r) {
-  const gap = Math.abs(r.waitFinal - r.takeFinal);
+function rateCard(chit, a, r) {
+  const gap = Math.abs(r.takeProfit - r.waitProfit);
   const result = (label, amount, how) =>
-    h('div', { class: 'rate-line' }, h('div', {}, h('span', {}, label), h('small', {}, how)), h('strong', {}, money(amount)));
+    h('div', { class: 'rate-line' }, h('div', {}, h('span', {}, label), h('small', {}, how)), h('strong', {}, signed(amount)));
+  const taxPart = a.tax > 0 ? ` − ${money(r.taxDue)} tax` : '';
   return h('li', {},
     h('div', { class: 'rate-head' },
       h('span', {}, `If you earn ${r.rate}% a year`),
       h('span', { class: `badge ${r.take ? 'good' : 'bad'}` }, `${r.take ? 'Take' : 'Wait'} wins by ${money(gap)}`)),
-    result('Take now', r.takeFinal, `${money(bid)} + ${money(r.bidFv - bid)} interest`),
-    result('Wait', r.waitFinal, `${money(chit.value)} + ${money(r.extraFv)} saved`));
+    result('Take now', r.takeProfit, `${money(r.bidFv)} back − ${money(a.takePaid)} paid${taxPart}`),
+    result('Wait', r.waitProfit, `${money(chit.value)} back − ${money(a.waitPaid)} paid`));
 }
+
+const signed = (n) => (n < 0 ? `−${money(-n)}` : money(n));
 
 function compareTable(chit, t, bid, a) {
   return h('div', {},
-    h('h3', {}, `If you invest the ${money(bid)} for ${a.months} months`),
-    h('ul', { class: 'rates' }, a.byRate.map((r) => rateCard(chit, bid, r))),
-    h('p', { class: 'hint' }, 'Waiting means you pay less at each auction (installment minus dividend), so that money stays with you and can earn the same return. The better choice is the one that ends with more money.'));
+    h('h3', {}, `Final profit if you invest the ${money(bid)} for ${a.months} months${a.tax > 0 ? ` (after ${Math.round(a.tax * 100)}% tax on interest)` : ''}`),
+    h('ul', { class: 'rates' }, a.byRate.map((r) => rateCard(chit, a, r))),
+    h('p', { class: 'hint' }, `Final profit = money you get back − money you pay in total.${a.tax > 0 ? ' Tax is taken off the interest your invested money earns, at your slab rate; waiting has no interest, so no tax.' : ''} The better choice is the one with the bigger profit.`));
 }
 
 /** Everything else, tucked away. */
 function moreDetails(chit, t, bid, a) {
   const N = chit.members;
   const bidRows = a.byRate.map((r) => [`${r.rate}%`, r.minBid === null ? 'never' : r.minBid === 0 ? 'any bid' : money(r.minBid)]);
-  const savingRows = a.savings.map((x) => [`Auction ${x.m}`, money(x.waitPay), money(x.takePay), money(x.save), money(x.grown)]);
   const payRows = a.rows.map((r) => [
     `Auction ${r.m}${r.m === t ? ' *' : ''}`, money(r.waitPay), dash(r.waitGet), money(r.takePay), dash(r.takeGet)]);
-  const otherRows = compareAuctions(chit, a.assumedDividend).map((r) => [
-    `Auction ${r.t}${r.recorded ? ' (real)' : ''}`, money(r.bid), pct(r.cost), r.winsAt.length ? `${r.winsAt.join('%, ')}%` : 'none']);
+  const otherRows = compareAuctions(chit, a.assumedDividend, { tax: a.tax }).map((r) => [
+    `Auction ${r.t}${r.recorded ? ' (real)' : ''}`, money(r.bid), pct(r.needs), r.winsAt.length ? `${r.winsAt.join('%, ')}%` : 'none']);
   return h('details', { class: 'workings' },
     h('summary', {}, 'More details'),
     h('h3', {}, 'Lowest bid at which taking would win'),
@@ -93,15 +100,12 @@ function moreDetails(chit, t, bid, a) {
     h('h3', {}, 'What you pay in each auction'),
     table(['', 'Wait: pay', 'Wait: get', `Take at ${t}: pay`, `Take at ${t}: get`], payRows,
       ['Total', money(a.waitPaid), money(a.waitGot), money(a.takePaid), money(a.takeGot)], true),
-    h('p', { class: 'hint' }, `Someone waiting pays ${money(a.assumedDividend)} less than the full installment at auctions 2 to ${N - 1} (their dividend). * = the auction you take.`),
-    h('h3', {}, 'What waiting saves you, auction by auction'),
-    table(['Auction', 'Wait pays', 'Take pays', 'You save', `Grows to at ${RATES[0]}%`], savingRows, ['Total', '', '', money(a.dividendsNominal), money(a.byRate[0].extraFv)], true),
-    h('p', { class: 'hint' }, `At each auction a waiter pays the installment minus the dividend. You do not receive the dividend in hand, you just pay that much less. The money you save is then invested until auction ${N}.`),
+    h('p', { class: 'hint' }, `A dividend is not received in hand: from auction 2 you just pay ${money(a.assumedDividend)} less than the full installment (up to auction ${N - 1}). After you take the chit you pay the full installment. * = the auction you take.`),
     h('h3', {}, 'Yearly numbers'),
     line('Waiting earns you', `${pct(a.waitReturn)} a year`, 'good'),
-    line('Taking early costs you', `${pct(a.takeCost)} a year`, 'bad'),
+    line('Taking early needs your money to earn', `${pct(a.breakEvenRate)} a year`, 'bad'),
     h('h3', {}, 'What if you take at a different auction?'),
-    table(['Auction', 'Likely bid', 'Cost a year', 'Worth it at'], otherRows),
+    table(['Auction', 'Likely bid', 'Return needed', 'Worth it at'], otherRows),
     h('p', { class: 'hint' }, `Assumes every person who has not taken the chit gets ${money(a.assumedDividend)} at every auction, so the bid goes up as fewer people share it. Real recorded bids replace this.`));
 }
 
@@ -124,6 +128,10 @@ export function decisionCard(chit) {
   const bid = h('input', { type: 'number', min: 0, max: chit.value, step: 'any', inputmode: 'decimal', placeholder: `e.g. ${Math.round(chit.value * 0.9)}` });
   const later = h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', placeholder: 'same as this auction' });
   const out = h('div', { 'aria-live': 'polite' });
+  const taxOn = h('input', { type: 'checkbox', checked: getTaxSlab() != null });
+  const slab = h('select', {}, TAX_SLABS.map((n) => h('option', { value: n, selected: n === (getTaxSlab() ?? 30) }, `${n}%`)));
+  const slabField = h('label', { class: 'field', hidden: !taxOn.checked }, 'Your income tax slab', slab);
+  const taxFraction = () => (taxOn.checked ? Number(slab.value) / 100 : 0);
   const saved = remembered.get(chit.id);
   if (saved) { auction.value = saved.auction; later.value = saved.later; }
 
@@ -135,12 +143,17 @@ export function decisionCard(chit) {
       out.replaceChildren(h('p', { class: 'hint' }, 'Type the lowest bid of this auction to see the answer.'));
       return;
     }
-    const a = analyze(chit, t, b, later.value.trim() === '' ? {} : { futureDividend: Number(later.value) });
+    const a = analyze(chit, t, b, { tax: taxFraction(), ...(later.value.trim() === '' ? {} : { futureDividend: Number(later.value) }) });
     out.replaceChildren(answer(a), twoChoices(chit, t, b, a), compareTable(chit, t, b, a), moreDetails(chit, t, b, a));
   };
 
   auction.addEventListener('change', () => { bid.value = bidOf(chit, Number(auction.value)) ?? ''; update(); });
   [bid, later].forEach((el) => el.addEventListener('input', update));
+  [taxOn, slab].forEach((el) => el.addEventListener('change', () => {
+    slabField.hidden = !taxOn.checked;
+    setTaxSlab(taxOn.checked ? Number(slab.value) : null);
+    update();
+  }));
   bid.value = saved?.bid ?? bidOf(chit, Number(auction.value)) ?? '';
   update();
 
@@ -148,6 +161,8 @@ export function decisionCard(chit) {
     h('div', { class: 'inputs' },
       h('label', { class: 'field' }, 'Which auction?', auction),
       h('label', { class: 'field' }, 'Lowest bid in that auction (₹)', bid),
+      h('label', { class: 'field check' }, taxOn, 'Include income tax'),
+      slabField,
       h('details', { class: 'adv' },
         h('summary', {}, 'Change assumptions'),
         h('label', { class: 'field' }, 'Dividend per person in other auctions (₹)', later),

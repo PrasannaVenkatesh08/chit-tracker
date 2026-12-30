@@ -200,3 +200,6 @@ table.dense th, table.dense td { padding: 6px 5px; }
   .panel.decide .inputs { position: sticky; top: 84px; }
   .panel.decide .verdict { margin-top: 0; }
 }
+
+/* display:flex on .field would otherwise win over the hidden attribute */
+[hidden] { display: none !important; }

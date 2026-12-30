@@ -1,24 +1,24 @@
 // "Should I take the chit now?" -- plain cash-flow accounting.
 //
 // Two paths for the same chit:
-//   WAIT : be the last member. You pay (installment - dividend) at auctions 2..N-1, the full
-//          installment at 1 and N, and collect the full chit value at auction N.
-//   TAKE : win auction t at a given bid. You pay the same as the waiter before t, then the full
-//          installment at every auction from t on, and you receive the bid at auction t.
+//   WAIT : be the last member. At auctions 2..N-1 you pay the installment MINUS the dividend (just a smaller
+//          payment, nothing is received or reinvested), the full installment at auctions 1 and N, and you
+//          collect the full chit value at auction N.
+//   TAKE : win auction t at a given bid. You pay the same as the waiter before t (so the dividends of the
+//          earlier auctions are already taken off), the full installment from t on, and you receive the bid
+//          at auction t.
 //
 // Dividend per non-taker is assumed to be the SAME at every auction (the dividend implied by the
 // bid being tested, or your override); recorded bids for other auctions replace the assumption.
 //
-// Comparing paths at an investment return r (everything counted at the last auction, N):
-//   WAIT : the full chit value at auction N, plus what you save by paying less than a taker from auction t on
-//          (installment minus dividend instead of the full installment); each saving invested at r until N.
-//   TAKE : the bid you receive at auction t, invested at r until N. After taking you pay the full installment.
+// Final profit (what the screen compares) = money you get back - money you paid in, in total:
+//   WAIT : chit value - everything you paid (after dividends).
+//   TAKE : the bid invested at r from auction t until the last auction, minus tax on that interest (optional),
+//          minus everything you paid (the full installments from auction t on come out of your pocket).
 // Time is counted in real months: the gap between auctions is `frequency` months (e.g. every 4 months).
-// Whichever ends with more money wins. (Installments before auction t are identical on both paths.)
 import { bidOf, installmentOf, frequencyOf } from './calc.js';
 
-export const RATES = [8, 10, 12, 15, 18];
-export const monthlyRate = (annual) => (1 + annual) ** (1 / 12) - 1;
+export const RATES = [5, 8, 10, 12, 15, 18];
 
 function dividendPlan(chit, t, bid, futureDividend) {
   const { members: N, value: V } = chit;
@@ -53,10 +53,11 @@ export function schedule(chit, t, bid, opts = {}) {
 
 const net = (r, path) => r[`${path}Get`] - r[`${path}Pay`];
 const total = (rows, key) => rows.reduce((s, r) => s + r[key], 0);
+const yearsLeft = (chit, t) => ((chit.members - t) * frequencyOf(chit)) / 12;
 
 /** Yearly rate that makes the flows sum to zero (bisection). Flows carry elapsed months `m`. null when there is no single root. */
 function annualRate(flows) {
-  const npv = (r) => flows.reduce((s, f) => s + f.amount / (1 + r) ** f.m, 0);
+  const npv = (r) => flows.reduce((s, f) => s + f.amount / (1 + r) ** (f.m / 12), 0);
   let lo = -0.5;
   let hi = 5;
   const sign = npv(lo);
@@ -66,39 +67,37 @@ function annualRate(flows) {
     if (npv(mid) * sign > 0) lo = mid;
     else hi = mid;
   }
-  return (1 + (lo + hi) / 2) ** 12 - 1;
+  return (lo + hi) / 2;
 }
 
-/** Final amounts at auction N if any money is invested at `annual` (0.08 = 8%). */
-function finalAmounts(chit, rows, t, bid, annual) {
-  const N = chit.members;
-  const growth = (m) => (1 + monthlyRate(annual)) ** ((N - m) * frequencyOf(chit));
-  const bidFv = bid * growth(t);
-  // Money a waiter does NOT have to pay (installment minus dividend, versus the taker's full installment).
-  // It stays in the waiter's pocket, so it can earn the same return as the taker's invested bid.
-  const extraFv = savings(chit, rows, t).reduce((s, x) => s + x.save * growth(x.m), 0);
-  return { bidFv, extraFv, takeFinal: bidFv, waitFinal: chit.value + extraFv };
+/** Both paths' final profit if the taken money is invested at `annual` (0.08 = 8%) and interest is taxed at `tax` (0.3 = 30%). */
+function outcome(chit, rows, t, bid, annual, tax = 0) {
+  const bidFv = bid * (1 + annual) ** yearsLeft(chit, t);
+  const interest = bidFv - bid;
+  const taxDue = Math.max(0, interest) * tax;
+  const takePaid = total(rows, 'takePay');
+  const waitPaid = total(rows, 'waitPay');
+  return {
+    bidFv, interest, taxDue,
+    takeProfit: bidFv - taxDue - takePaid,
+    waitProfit: chit.value - waitPaid,
+  };
 }
 
-/** Per auction from t on: how much less the waiter pays than the taker (the dividend, as a smaller payment). */
-function savings(chit, rows, t) {
-  const N = chit.members;
-  return rows.filter((r) => r.m >= t && r.m < N)
-    .map((r) => ({ m: r.m, waitPay: r.waitPay, takePay: r.takePay, save: r.takePay - r.waitPay, monthsLeft: (N - r.m) * frequencyOf(chit) }));
-}
-
-/** Take-path final amount minus wait-path final amount (positive = taking wins). */
+/** Take-path final profit minus wait-path final profit (positive = taking wins). */
 export function takeVsWait(chit, t, bid, annual, opts = {}) {
-  const f = finalAmounts(chit, schedule(chit, t, bid, opts).rows, t, bid, annual);
-  return f.takeFinal - f.waitFinal;
+  const o = outcome(chit, schedule(chit, t, bid, opts).rows, t, bid, annual, opts.tax);
+  return o.takeProfit - o.waitProfit;
 }
 
-/** Yearly interest you effectively pay to get the pot at auction t instead of waiting. */
-export function costOfTaking(chit, t, bid, opts = {}) {
+/** Yearly return your invested bid must earn (after tax) for taking to tie with waiting. 0 = taking wins at any return. */
+export function breakEvenRate(chit, t, bid, opts = {}) {
+  if (!(bid > 0)) return null;
   const { rows } = schedule(chit, t, bid, opts);
-  const flows = rows.filter((r) => r.m >= t).map((r) => ({ m: r.m * frequencyOf(chit), amount: net(r, 'take') - net(r, 'wait') }));
-  const rate = annualRate(flows);
-  return rate == null ? Infinity : Math.max(0, rate);
+  const tax = opts.tax ?? 0;
+  const needed = (chit.value - total(rows, 'waitPay') + total(rows, 'takePay')) / bid; // growth factor before tax
+  const growth = (needed - tax) / (1 - tax);                                              // after tax is taken off the interest
+  return growth <= 1 ? 0 : growth ** (1 / yearsLeft(chit, t)) - 1;
 }
 
 /** Lowest bid at auction t for which taking beats waiting at investment rate `annual`; null = never. */
@@ -116,26 +115,24 @@ export function breakEvenBid(chit, t, annual, opts = {}) {
   return hi;
 }
 
-/** Everything the card shows for one auction and bid. */
+/** Everything the card shows for one auction and bid. opts: { futureDividend, tax } */
 export function analyze(chit, t, bid, opts = {}) {
   const { members: N, value: V } = chit;
   const { rows, plan } = schedule(chit, t, bid, opts);
   const waitFlows = rows.map((r) => ({ m: r.m * frequencyOf(chit), amount: net(r, 'wait') }));
   const byRate = RATES.map((rate) => {
-    const f = finalAmounts(chit, rows, t, bid, rate / 100);
-    return { rate, ...f, take: f.takeFinal >= f.waitFinal, minBid: breakEvenBid(chit, t, rate / 100, opts) };
+    const o = outcome(chit, rows, t, bid, rate / 100, opts.tax);
+    return { rate, ...o, take: o.takeProfit >= o.waitProfit, minBid: breakEvenBid(chit, t, rate / 100, opts) };
   });
   const waitPaid = total(rows, 'waitPay');
-  const dividendsNominal = rows.filter((r) => r.m >= t && r.m < N).reduce((s, r) => s + r.takePay - r.waitPay, 0);
   return {
-    rows, byRate, dividendsNominal,
-    savings: savings(chit, rows, t).map((x) => ({ ...x, grown: x.save * (1 + monthlyRate(RATES[0] / 100)) ** x.monthsLeft })),
-    auctionsLeft: N - t, gapMonths: frequencyOf(chit), months: (N - t) * frequencyOf(chit),
+    rows, byRate,
+    auctionsLeft: N - t, gapMonths: frequencyOf(chit), months: (N - t) * frequencyOf(chit), tax: opts.tax ?? 0,
     dividend: plan.own, assumedDividend: plan.assumed,
     assumedSource: opts.futureDividend != null ? 'your estimate' : 'same as this auction',
     waitPaid, waitGot: V, waitProfit: V - waitPaid, waitReturn: annualRate(waitFlows),
     takePaid: total(rows, 'takePay'), takeGot: bid,
-    takeCost: costOfTaking(chit, t, bid, opts),
+    breakEvenRate: breakEvenRate(chit, t, bid, opts),
   };
 }
 
@@ -151,7 +148,7 @@ export function compareAuctions(chit, dividend, opts = {}) {
     const bid = bidOf(chit, t) ?? V - dividend * (N - t);
     out.push({
       t, bid, recorded: bidOf(chit, t) != null,
-      cost: costOfTaking(chit, t, bid, shared),
+      needs: breakEvenRate(chit, t, bid, shared),
       winsAt: RATES.filter((r) => takeVsWait(chit, t, bid, r / 100, shared) >= 0),
     });
   }

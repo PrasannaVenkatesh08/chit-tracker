@@ -33,6 +33,14 @@ export function replaceAll(doc) {
 export const getClientId = () => localStorage.getItem(CLIENT_ID_KEY) ?? '';
 export const setClientId = (id) => localStorage.setItem(CLIENT_ID_KEY, id.trim());
 
+// Tax slab (percent) used by the "Should I take it?" screen. null = tax switched off.
+const TAX_KEY = 'chit-tracker.taxSlab';
+export const getTaxSlab = () => {
+  const n = Number(localStorage.getItem(TAX_KEY));
+  return n > 0 && n < 100 ? n : null;
+};
+export const setTaxSlab = (slab) => (slab ? localStorage.setItem(TAX_KEY, String(slab)) : localStorage.removeItem(TAX_KEY));
+
 export const newId = () => crypto.randomUUID();
 
 // Ask Safari nicely not to evict our data.

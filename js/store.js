@@ -4,9 +4,15 @@ const CLIENT_ID_KEY = 'chit-tracker.googleClientId';
 
 const fresh = () => ({ version: 2, updatedAt: 0, chits: [] });
 
+/** Keep only chits that have what the screens need, so one bad record can't blank the whole app. */
+function sane(doc) {
+  const chits = Array.isArray(doc?.chits) ? doc.chits : [];
+  return { ...fresh(), ...doc, chits: chits.filter((c) => c && c.id && c.name && c.startDate && c.value > 0 && c.members >= 3) };
+}
+
 export function load() {
   try {
-    return JSON.parse(localStorage.getItem(DATA_KEY)) ?? fresh();
+    return sane(JSON.parse(localStorage.getItem(DATA_KEY)));
   } catch {
     return fresh();
   }

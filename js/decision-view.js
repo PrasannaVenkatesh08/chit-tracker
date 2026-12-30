@@ -52,6 +52,7 @@ function twoChoices(chit, t, bid, a) {
         h('h4', {}, `2. Take now (auction ${t})`),
         line('You get today', money(bid)),
         line('You invest it for', monthsText(a.months)),
+        line('How that adds up', `${a.auctionsLeft} auctions × ${a.gapMonths} month${a.gapMonths === 1 ? '' : 's'}`),
         line('Dividends after you take it', 'none'),
         line('You end with', `${money(bid)} + interest`, 'total'))));
 }

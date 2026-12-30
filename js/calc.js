@@ -1,6 +1,7 @@
 // Pure chit-fund maths. No DOM, no storage -> easy to reason about / test.
 //
-// Model (see README): `members` people, `members` months, installment = value / members.
+// Model (see README): `members` people, `members` auctions, installment = value / members.
+// Auctions happen every `frequency` months (1 = monthly, 4 = every four months; default 1).
 //  - Month 1: no auction, the agent takes the whole pot.
 //  - Months 2..N-1: lowest bid wins. Discount = value - bid, shared equally by the members
 //    who still have NOT taken the chit after that month: (N - month) of them.
@@ -16,7 +17,8 @@ export function addMonths(iso, n) {
 }
 
 export const todayISO = () => new Date().toISOString().slice(0, 10);
-export const dueDate = (chit, n) => addMonths(chit.startDate, n - 1);
+export const frequencyOf = (chit) => chit.frequency || 1;
+export const dueDate = (chit, n) => addMonths(chit.startDate, (n - 1) * frequencyOf(chit));
 export const entryOf = (chit, n) => chit.entries?.[n] ?? {};
 export const installmentOf = (chit) => chit.value / chit.members;
 

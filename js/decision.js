@@ -13,8 +13,9 @@
 //   WAIT : the full chit value at auction N, plus the dividends you collect from auction t on
 //          (each one invested at r until N).
 //   TAKE : the bid you receive at auction t, invested at r until N. After taking you get no dividends.
+// Time is counted in real months: the gap between auctions is `frequency` months (e.g. every 4 months).
 // Whichever ends with more money wins. (Installments before auction t are identical on both paths.)
-import { bidOf, installmentOf } from './calc.js';
+import { bidOf, installmentOf, frequencyOf } from './calc.js';
 
 export const RATES = [8, 10, 12, 15, 18];
 export const monthlyRate = (annual) => (1 + annual) ** (1 / 12) - 1;
@@ -53,7 +54,7 @@ export function schedule(chit, t, bid, opts = {}) {
 const net = (r, path) => r[`${path}Get`] - r[`${path}Pay`];
 const total = (rows, key) => rows.reduce((s, r) => s + r[key], 0);
 
-/** Yearly rate that makes the flows sum to zero (bisection). null when there is no single root. */
+/** Yearly rate that makes the flows sum to zero (bisection). Flows carry elapsed months `m`. null when there is no single root. */
 function annualRate(flows) {
   const npv = (r) => flows.reduce((s, f) => s + f.amount / (1 + r) ** f.m, 0);
   let lo = -0.5;
@@ -71,7 +72,7 @@ function annualRate(flows) {
 /** Final amounts at auction N if any money is invested at `annual` (0.08 = 8%). */
 function finalAmounts(chit, rows, t, bid, annual) {
   const N = chit.members;
-  const growth = (m) => (1 + monthlyRate(annual)) ** (N - m);
+  const growth = (m) => (1 + monthlyRate(annual)) ** ((N - m) * frequencyOf(chit));
   const bidFv = bid * growth(t);
   // Dividends a waiter collects that a taker does not: take pays the full installment, wait pays less.
   const extraFv = rows
@@ -89,7 +90,7 @@ export function takeVsWait(chit, t, bid, annual, opts = {}) {
 /** Yearly interest you effectively pay to get the pot at auction t instead of waiting. */
 export function costOfTaking(chit, t, bid, opts = {}) {
   const { rows } = schedule(chit, t, bid, opts);
-  const flows = rows.filter((r) => r.m >= t).map((r) => ({ m: r.m, amount: net(r, 'take') - net(r, 'wait') }));
+  const flows = rows.filter((r) => r.m >= t).map((r) => ({ m: r.m * frequencyOf(chit), amount: net(r, 'take') - net(r, 'wait') }));
   const rate = annualRate(flows);
   return rate == null ? Infinity : Math.max(0, rate);
 }
@@ -113,7 +114,7 @@ export function breakEvenBid(chit, t, annual, opts = {}) {
 export function analyze(chit, t, bid, opts = {}) {
   const { members: N, value: V } = chit;
   const { rows, plan } = schedule(chit, t, bid, opts);
-  const waitFlows = rows.map((r) => ({ m: r.m, amount: net(r, 'wait') }));
+  const waitFlows = rows.map((r) => ({ m: r.m * frequencyOf(chit), amount: net(r, 'wait') }));
   const byRate = RATES.map((rate) => {
     const f = finalAmounts(chit, rows, t, bid, rate / 100);
     return { rate, ...f, take: f.takeFinal >= f.waitFinal, minBid: breakEvenBid(chit, t, rate / 100, opts) };
@@ -121,7 +122,8 @@ export function analyze(chit, t, bid, opts = {}) {
   const waitPaid = total(rows, 'waitPay');
   const dividendsNominal = rows.filter((r) => r.m >= t && r.m < N).reduce((s, r) => s + r.takePay - r.waitPay, 0);
   return {
-    rows, byRate, months: N - t, dividendsNominal,
+    rows, byRate, dividendsNominal,
+    auctionsLeft: N - t, gapMonths: frequencyOf(chit), months: (N - t) * frequencyOf(chit),
     dividend: plan.own, assumedDividend: plan.assumed,
     assumedSource: opts.futureDividend != null ? 'your estimate' : 'same as this auction',
     waitPaid, waitGot: V, waitProfit: V - waitPaid, waitReturn: annualRate(waitFlows),

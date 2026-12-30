@@ -18,6 +18,7 @@ const CHIT_FIELDS = [
   { key: 'value', label: 'Chit value (₹)', type: 'number', required: true, min: 1 },
   { key: 'members', label: 'Members (= number of auctions)', type: 'number', required: true, min: 3, step: 1 },
   { key: 'startDate', label: 'Auction 1 date (agent takes the pot)', type: 'date', required: true },
+  { key: 'frequency', label: 'Months between auctions (monthly = 1, every 4 months = 4)', type: 'number', required: true, min: 1, step: 1 },
   { key: 'notes', label: 'Notes', type: 'textarea' },
 ];
 
@@ -30,7 +31,7 @@ const WINNERS = [
 async function addOrEditChit(chit) {
   const isNew = !chit;
   const res = await openForm({
-    title: isNew ? 'New chit' : 'Edit chit', fields: CHIT_FIELDS, values: chit ?? { startDate: todayISO() },
+    title: isNew ? 'New chit' : 'Edit chit', fields: CHIT_FIELDS, values: { frequency: 1, ...(chit ?? { startDate: todayISO() }) },
     extra: isNew ? [] : [{
       label: 'Delete', danger: true,
       run: () => {

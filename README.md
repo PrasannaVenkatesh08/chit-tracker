@@ -47,7 +47,9 @@ python3 -m http.server 8000   # then open http://localhost:8000
 
 ## How the chit maths works
 
-Example: 2L chit, 10 members, 10 months, installment = 2L / 10 = 20K.
+Example: 2L chit, 10 members, 10 auctions, installment = 2L / 10 = 20K.
+Auctions happen every `frequency` months (set per chit; 1 = monthly, 4 = every 4 months). Interest in the
+"Should I take it?" card is counted in real months: auctions left x months between auctions.
 
 - **Month 1**: no auction, the agent takes the whole pot. Everyone pays 20K.
 - **Months 2 to 9**: lowest bid wins. Discount = value - bid, split equally among members who have

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rows, summarize, takenMonth } from '../js/calc.js';
+import { rows, summarize, takenMonth, dueDate } from '../js/calc.js';
 import { analyze, schedule, breakEvenBid, compareAuctions, costOfTaking, takeVsWait } from '../js/decision.js';
 
 // The worked example: 2L chit, 10 members, 20K installment.
@@ -144,4 +144,21 @@ test('final amounts: take = invested bid; wait = 2L pot + dividends grown at the
   near(r.takeFinal - r.waitFinal, takeVsWait(chit(), 2, 180000, 0.08), 0.001);
   assert.ok(r.bidFv > 189000 && r.bidFv < 190000);            // 1.8L for 8 months at 8%
   assert.ok(r.extraFv > 20000 && r.extraFv < 21000);          // 20K of dividends plus a little interest
+});
+
+test('auctions every 4 months: 8 auctions left = 32 months of interest', () => {
+  const c = { ...chit(), frequency: 4 };
+  const a = analyze(c, 2, 180000);
+  assert.equal(a.months, 32);
+  assert.equal(a.auctionsLeft, 8);
+  near(a.byRate[0].bidFv, 180000 * 1.08 ** (32 / 12), 0.01);   // 1.8L at 8% for 32 months
+  assert.equal(dueDate(c, 2), '2025-05-05');                     // second auction is 4 months after the first
+  assert.equal(dueDate(c, 3), '2025-09-05');
+});
+
+test('longer gaps make taking early cheaper per year and easier to win', () => {
+  const monthly = analyze(chit(), 2, 180000);
+  const fourMonthly = analyze({ ...chit(), frequency: 4 }, 2, 180000);
+  assert.ok(fourMonthly.takeCost < monthly.takeCost);
+  assert.ok(fourMonthly.byRate[4].takeFinal - fourMonthly.byRate[4].waitFinal > monthly.byRate[4].takeFinal - monthly.byRate[4].waitFinal);
 });

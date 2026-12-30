@@ -18,6 +18,7 @@ export function addMonths(iso, n) {
 
 export const todayISO = () => new Date().toISOString().slice(0, 10);
 export const frequencyOf = (chit) => chit.frequency || 1;
+export const frequencyText = (n) => (n === 1 ? 'every month' : `every ${n} months`);
 export const dueDate = (chit, n) => addMonths(chit.startDate, (n - 1) * frequencyOf(chit));
 export const entryOf = (chit, n) => chit.entries?.[n] ?? {};
 export const installmentOf = (chit) => chit.value / chit.members;

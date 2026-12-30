@@ -57,19 +57,23 @@ function twoChoices(chit, t, bid, a) {
         line('You end with', `${money(bid)} + interest`, 'total'))));
 }
 
-/** Step 3: add interest at different returns and compare. */
+/** Step 3: add interest at different returns and compare. One small card per return (no wide table). */
+function rateCard(chit, bid, r) {
+  const gap = Math.abs(r.waitFinal - r.takeFinal);
+  const result = (label, amount, how) =>
+    h('div', { class: 'rate-line' }, h('div', {}, h('span', {}, label), h('small', {}, how)), h('strong', {}, money(amount)));
+  return h('li', {},
+    h('div', { class: 'rate-head' },
+      h('span', {}, `If you earn ${r.rate}% a year`),
+      h('span', { class: `badge ${r.take ? 'good' : 'bad'}` }, `${r.take ? 'Take' : 'Wait'} wins by ${money(gap)}`)),
+    result('Take now', r.takeFinal, `${money(bid)} + ${money(r.bidFv - bid)} interest`),
+    result('Wait', r.waitFinal, `${money(chit.value)} + ${money(r.extraFv)} dividends`));
+}
+
 function compareTable(chit, t, bid, a) {
-  const rows = a.byRate.map((r) => {
-    const gap = Math.abs(r.waitFinal - r.takeFinal);
-    return [
-      `${r.rate}% a year`,
-      h('td', {}, h('strong', {}, money(r.takeFinal)), h('small', { class: 'sub-cell' }, `${money(bid)} + ${money(r.bidFv - bid)} interest`)),
-      h('td', {}, h('strong', {}, money(r.waitFinal)), h('small', { class: 'sub-cell' }, `${money(chit.value)} + ${money(r.extraFv)} dividends`)),
-      h('td', { class: r.take ? 'good' : 'bad' }, r.take ? 'Take' : 'Wait', h('small', { class: 'sub-cell' }, `by ${money(gap)}`))];
-  });
   return h('div', {},
     h('h3', {}, `If you invest the ${money(bid)} for ${a.months} months`),
-    table(['Return', 'Take: you end with', 'Wait: you end with', 'Better'], rows),
+    h('ul', { class: 'rates' }, a.byRate.map((r) => rateCard(chit, bid, r))),
     h('p', { class: 'hint' }, 'Waiting also gets a little interest if you invest each dividend at the same return. The better choice is the one that ends with more money.'));
 }
 

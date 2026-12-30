@@ -31,7 +31,7 @@ function control(f, value) {
   if (f.type === 'checkbox') return h('input', { name: f.key, type: 'checkbox', checked: !!value });
   if (f.type === 'select') {
     return h('select', { name: f.key },
-      f.options.map((o) => h('option', { value: o.value, selected: (value ?? '') === o.value }, o.label)));
+      f.options.map((o) => h('option', { value: o.value, selected: String(value ?? '') === String(o.value) }, o.label)));
   }
   return h('input', {
     name: f.key, type: f.type ?? 'text', step: f.step, min: f.min, required: f.required,
@@ -44,7 +44,7 @@ function readForm(form, fields) {
   for (const f of fields) {
     const el = form.elements[f.key];
     if (f.type === 'checkbox') out[f.key] = el.checked;
-    else if (f.type === 'number') out[f.key] = el.value.trim() === '' ? null : Number(el.value);
+    else if (f.type === 'number' || f.numeric) out[f.key] = el.value.trim() === '' ? null : Number(el.value);
     else out[f.key] = el.value.trim();
   }
   return out;
@@ -54,13 +54,15 @@ function readForm(form, fields) {
  * Generic modal form.
  * fields: [{key,label,type,step,required,min,options}], values: initial object.
  * extra: [{label, danger, run(values)}] additional buttons (e.g. Delete).
+ * message: optional explanation under the title. danger: make the main button red (for confirmations).
  * Resolves with the values object on save, or null when cancelled.
  */
-export function openForm({ title, fields, values = {}, saveLabel = 'Save', extra = [] }) {
+export function openForm({ title, message, fields, values = {}, saveLabel = 'Save', extra = [], danger = false }) {
   return new Promise((resolve) => {
     const dlg = h('dialog', { class: 'sheet' });
     const form = h('form', { method: 'dialog' },
       h('h2', {}, title),
+      message && h('p', { class: 'hint' }, message),
       fields.map((f) =>
         h('label', { class: `field ${f.type === 'checkbox' ? 'check' : ''}` }, f.label, control(f, values[f.key]))),
       h('div', { class: 'row' },
@@ -70,7 +72,7 @@ export function openForm({ title, fields, values = {}, saveLabel = 'Save', extra
             type: 'button', class: `btn ${x.danger ? 'danger' : 'ghost'}`,
             onclick: () => { x.run(readForm(form, fields)); resolve(null); dlg.close(); },
           }, x.label)),
-        h('button', { type: 'submit', class: 'btn primary' }, saveLabel)),
+        h('button', { type: 'submit', class: `btn ${danger ? 'danger-fill' : 'primary'}` }, saveLabel)),
     );
     form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -82,4 +84,9 @@ export function openForm({ title, fields, values = {}, saveLabel = 'Save', extra
     document.body.append(dlg);
     dlg.showModal();
   });
+}
+
+/** Yes/no sheet in the app's own style (the browser's confirm() looks out of place on iPhone). */
+export async function confirmDialog({ title, message, confirmLabel = 'OK' }) {
+  return (await openForm({ title, message, fields: [], saveLabel: confirmLabel, danger: true })) !== null;
 }

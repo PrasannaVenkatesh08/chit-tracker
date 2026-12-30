@@ -3,7 +3,6 @@ import { analyze, compareAuctions, RATES } from './decision.js';
 import { summarize, bidOf, dueDate } from './calc.js';
 
 const dash = (n) => (n ? money(n) : '-');
-const verdictCell = (win, text) => h('td', { class: win ? 'good' : 'bad' }, text);
 
 function table(headers, body, footer, dense = false) {
   return h('div', { class: 'tbl-wrap' },
@@ -13,61 +12,88 @@ function table(headers, body, footer, dense = false) {
       footer && h('tfoot', {}, h('tr', { class: 'total' }, footer.map((x) => h('td', {}, x))))));
 }
 
-/** One-line answer on top. */
-function verdictBox(a, t) {
+const line = (label, value, tone = '') =>
+  h('div', { class: `kv ${tone}` }, h('span', {}, label), h('strong', {}, value));
+
+const monthsText = (n) => `${n} month${n === 1 ? '' : 's'} (${(n / 12).toFixed(2)} year)`;
+
+/** Step 1: the answer in two short lines. */
+function answer(a) {
   const winning = a.byRate.filter((r) => r.take).map((r) => r.rate);
   const [first, last] = [RATES[0], RATES.at(-1)];
-  const waitLine = a.waitReturn == null ? '' : ` Waiting earns you about ${pct(a.waitReturn)} a year.`;
-  let word = 'DEPENDS';
-  let text = `Taking at auction ${t} wins only if you can invest at ${winning.join('%, ')}% or more.`;
-  if (winning.length === 0) {
-    word = 'WAIT';
-    text = `Taking at auction ${t} does not beat waiting at any return from ${first}% to ${last}%. You would need about ${pct(a.takeCost)} a year.`;
-  } else if (winning.length === RATES.length) {
-    word = 'TAKE IT';
-    text = `Taking at auction ${t} beats waiting even at ${first}%.`;
+  let word = 'WAIT';
+  let first_line = `Waiting wins at every return from ${first}% to ${last}%.`;
+  let second_line = `Taking early only pays if your money grows more than ${pct(a.takeCost)} a year.`;
+  if (winning.length === RATES.length) {
+    word = 'TAKE';
+    first_line = `Taking now wins at every return from ${first}% to ${last}%.`;
+    second_line = 'Take the money, invest it, and you end up with more than if you wait.';
+  } else if (winning.length) {
+    word = 'DEPENDS';
+    first_line = `Taking now wins only if your money earns ${winning[0]}% or more a year.`;
+    second_line = 'Below that, waiting is better.';
   }
-  return h('div', { class: `verdict ${winning.length ? 'yes' : 'no'}` }, h('strong', {}, word), h('span', {}, text + waitLine));
+  return h('div', { class: `verdict ${winning.length ? 'yes' : 'no'}` },
+    h('strong', {}, word), h('span', {}, first_line), h('span', {}, second_line));
 }
 
-/** The main answer: final amount at the end for each investment return. */
-function finalAmountTable(chit, t, bid, a) {
+/** Step 2: the two choices, before any interest. */
+function twoChoices(chit, t, bid, a) {
   const N = chit.members;
-  const rows = a.byRate.map((r) => [
-    `${r.rate}%`,
-    h('td', {}, h('strong', {}, money(r.takeFinal)), h('small', { class: 'sub-cell' }, `${money(r.bidFv)} - ${money(r.extraFv)}`)),
-    money(r.waitFinal),
-    verdictCell(r.take, r.take ? 'Take' : 'Wait'),
-    r.minBid === null ? 'never' : r.minBid === 0 ? 'any' : money(r.minBid)]);
   return h('div', {},
-    h('div', { class: 'facts' },
-      h('p', {}, h('strong', {}, `Take at auction ${t}: `), `you get ${money(bid)} now and pay ${money(a.takePaid)} in total.`),
-      h('p', {}, h('strong', {}, 'Wait: '), `you pay ${money(a.waitPaid)} in total and get ${money(chit.value)} at auction ${N}.`)),
-    h('h3', {}, `Final amount after auction ${N}, if you invest the ${money(bid)}`),
-    table(['Return', 'Take: you end with', 'Wait: you end with', 'Winner', 'Bid needed'], rows),
-    h('p', { class: 'hint' }, `Take = the ${money(bid)} invested until auction ${N} (first number), minus the ${money(a.takePaid - a.waitPaid)} extra you pay compared with waiting, with interest (second number). Wait = the full ${money(chit.value)}. "Bid needed" is the lowest bid at which taking would win.`));
+    h('h3', {}, 'Your two choices'),
+    h('div', { class: 'two' },
+      h('div', { class: 'box' },
+        h('h4', {}, `1. Wait till auction ${N}`),
+        line(`Chit pays you at auction ${N}`, money(chit.value)),
+        line(`Dividends you collect on the way`, money(a.dividendsNominal)),
+        line('You end with', money(chit.value + a.dividendsNominal), 'total')),
+      h('div', { class: 'box' },
+        h('h4', {}, `2. Take now (auction ${t})`),
+        line('You get today', money(bid)),
+        line('You invest it for', monthsText(a.months)),
+        line('Dividends after you take it', 'none'),
+        line('You end with', `${money(bid)} + interest`, 'total'))));
 }
 
-/** Auction-by-auction payments, for anyone who wants to check the sums. */
-function paymentsDetail(chit, t, a) {
-  const rows = a.rows.map((r) => [
+/** Step 3: add interest at different returns and compare. */
+function compareTable(chit, t, bid, a) {
+  const rows = a.byRate.map((r) => {
+    const gap = Math.abs(r.waitFinal - r.takeFinal);
+    return [
+      `${r.rate}% a year`,
+      h('td', {}, h('strong', {}, money(r.takeFinal)), h('small', { class: 'sub-cell' }, `${money(bid)} + ${money(r.bidFv - bid)} interest`)),
+      h('td', {}, h('strong', {}, money(r.waitFinal)), h('small', { class: 'sub-cell' }, `${money(chit.value)} + ${money(r.extraFv)} dividends`)),
+      h('td', { class: r.take ? 'good' : 'bad' }, r.take ? 'Take' : 'Wait', h('small', { class: 'sub-cell' }, `by ${money(gap)}`))];
+  });
+  return h('div', {},
+    h('h3', {}, `If you invest the ${money(bid)} for ${a.months} months`),
+    table(['Return', 'Take: you end with', 'Wait: you end with', 'Better'], rows),
+    h('p', { class: 'hint' }, 'Waiting also gets a little interest if you invest each dividend at the same return. The better choice is the one that ends with more money.'));
+}
+
+/** Everything else, tucked away. */
+function moreDetails(chit, t, bid, a) {
+  const N = chit.members;
+  const bidRows = a.byRate.map((r) => [`${r.rate}%`, r.minBid === null ? 'never' : r.minBid === 0 ? 'any bid' : money(r.minBid)]);
+  const payRows = a.rows.map((r) => [
     `Auction ${r.m}${r.m === t ? ' *' : ''}`, money(r.waitPay), dash(r.waitGet), money(r.takePay), dash(r.takeGet)]);
+  const otherRows = compareAuctions(chit, a.assumedDividend).map((r) => [
+    `Auction ${r.t}${r.recorded ? ' (real)' : ''}`, money(r.bid), pct(r.cost), r.winsAt.length ? `${r.winsAt.join('%, ')}%` : 'none']);
   return h('details', { class: 'workings' },
-    h('summary', {}, 'Show what you pay in each auction'),
-    table(['', 'Wait: pay', 'Wait: get', `Take at ${t}: pay`, `Take at ${t}: get`], rows,
+    h('summary', {}, 'More details'),
+    h('h3', {}, 'Lowest bid at which taking would win'),
+    table(['If you can earn', 'Bid must be at least'], bidRows),
+    h('h3', {}, 'What you pay in each auction'),
+    table(['', 'Wait: pay', 'Wait: get', `Take at ${t}: pay`, `Take at ${t}: get`], payRows,
       ['Total', money(a.waitPaid), money(a.waitGot), money(a.takePaid), money(a.takeGot)], true),
-    h('p', { class: 'hint' }, `A waiter pays the installment minus a dividend of ${money(a.assumedDividend)} at auctions 2 to ${chit.members - 1} (${a.assumedSource}). * = the auction you take.`));
-}
-
-/** Taking at each other auction, at the likely bid. */
-function otherAuctionsDetail(chit, dividend) {
-  const rows = compareAuctions(chit, dividend).map((r) => [
-    `Auction ${r.t}${r.recorded ? ' (real)' : ''}`, money(r.bid), pct(r.cost),
-    r.winsAt.length ? `${r.winsAt.join('%, ')}%` : 'none']);
-  return h('details', { class: 'workings' },
-    h('summary', {}, 'What about taking at other auctions?'),
-    table(['Auction', 'Likely bid', 'Cost a year', 'Worth it at'], rows),
-    h('p', { class: 'hint' }, `Assumes every non-taker gets ${money(dividend)} at every auction, so the bid rises as fewer members share the discount. Recorded bids replace this.`));
+    h('p', { class: 'hint' }, `Someone waiting pays ${money(a.assumedDividend)} less than the full installment at auctions 2 to ${N - 1} (their dividend). * = the auction you take.`),
+    h('h3', {}, 'Yearly numbers'),
+    line('Waiting earns you', `${pct(a.waitReturn)} a year`, 'good'),
+    line('Taking early costs you', `${pct(a.takeCost)} a year`, 'bad'),
+    h('h3', {}, 'What if you take at a different auction?'),
+    table(['Auction', 'Likely bid', 'Cost a year', 'Worth it at'], otherRows),
+    h('p', { class: 'hint' }, `Assumes every person who has not taken the chit gets ${money(a.assumedDividend)} at every auction, so the bid goes up as fewer people share it. Real recorded bids replace this.`));
 }
 
 const remembered = new Map(); // chit id -> { auction, bid, later }, so re-renders keep what you typed
@@ -97,11 +123,11 @@ export function decisionCard(chit) {
     const b = Number(bid.value);
     remembered.set(chit.id, { auction: auction.value, bid: bid.value, later: later.value });
     if (bid.value === '' || b < 0 || b > chit.value) {
-      out.replaceChildren(h('p', { class: 'hint' }, 'Enter the lowest bid in this auction to see the answer.'));
+      out.replaceChildren(h('p', { class: 'hint' }, 'Type the lowest bid of this auction to see the answer.'));
       return;
     }
     const a = analyze(chit, t, b, later.value.trim() === '' ? {} : { futureDividend: Number(later.value) });
-    out.replaceChildren(verdictBox(a, t), finalAmountTable(chit, t, b, a), paymentsDetail(chit, t, a), otherAuctionsDetail(chit, a.assumedDividend));
+    out.replaceChildren(answer(a), twoChoices(chit, t, b, a), compareTable(chit, t, b, a), moreDetails(chit, t, b, a));
   };
 
   auction.addEventListener('change', () => { bid.value = bidOf(chit, Number(auction.value)) ?? ''; update(); });
@@ -115,6 +141,6 @@ export function decisionCard(chit) {
     h('details', { class: 'adv' },
       h('summary', {}, 'Change assumptions'),
       h('label', { class: 'field' }, 'Dividend per person in other auctions (₹)', later),
-      h('p', { class: 'hint' }, 'By default every other auction pays each non-taker the same dividend as this one. Real recorded bids always replace it.')),
+      h('p', { class: 'hint' }, 'By default every other auction pays each person the same dividend as this one. Real recorded bids always replace it.')),
     out);
 }

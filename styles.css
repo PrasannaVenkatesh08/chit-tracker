@@ -123,3 +123,6 @@ table.dense th, table.dense td { padding: 6px 5px; }
 .facts p { margin: 4px 0; font-size: .92rem; }
 .facts { margin: 10px 0 4px; }
 .version { text-align: center; color: var(--muted); font-size: .72rem; margin-top: 32px; }
+.box .kv.total { background: rgba(15, 118, 110, .1); padding: 6px 6px; border-radius: 6px; margin-top: 4px; }
+.verdict span { display: block; }
+td .sub-cell { white-space: nowrap; }

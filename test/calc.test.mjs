@@ -134,11 +134,14 @@ test('overview: likely bids rise as fewer members share a constant dividend', ()
   assert.ok(rows.every((r) => r.cost > 0.3));
 });
 
-test('final amounts: take = invested bid minus extra installments, wait = full 2L', () => {
-  const r = analyze(chit(), 2, 180000).byRate[0];            // 8%
-  assert.equal(r.waitFinal, 200000);
-  near(r.takeFinal, r.bidFv - r.extraFv, 0.001);
+test('final amounts: take = invested bid; wait = 2L pot + dividends grown at the same return', () => {
+  const a = analyze(chit(), 2, 180000);
+  const r = a.byRate[0];                                      // 8%
+  assert.equal(a.months, 8);
+  assert.equal(a.dividendsNominal, 20000);                    // 2.5K x 8
+  assert.equal(r.takeFinal, r.bidFv);
+  near(r.waitFinal, 200000 + r.extraFv, 0.001);
   near(r.takeFinal - r.waitFinal, takeVsWait(chit(), 2, 180000, 0.08), 0.001);
-  assert.ok(r.bidFv > 180000 && r.bidFv < 195000);            // 1.8L grown 8 months at 8%
-  assert.ok(r.extraFv > 20000 && r.extraFv < 22000);          // 20K extra (2.5K x 8) plus interest
+  assert.ok(r.bidFv > 189000 && r.bidFv < 190000);            // 1.8L for 8 months at 8%
+  assert.ok(r.extraFv > 20000 && r.extraFv < 21000);          // 20K of dividends plus a little interest
 });

@@ -9,10 +9,11 @@
 // Dividend per non-taker is assumed to be the SAME at every auction (the dividend implied by the
 // bid being tested, or your override); recorded bids for other auctions replace the assumption.
 //
-// Comparing paths at an investment return r: the TAKE path invests the bid until the last auction
-// and, from the auction you take, pays more than a waiter does (full installment vs installment
-// minus dividend). "You end with" = invested bid - those extra payments, both grown at r up to
-// auction N. The WAIT path simply ends with the full chit value. Higher final amount wins.
+// Comparing paths at an investment return r (everything counted at the last auction, N):
+//   WAIT : the full chit value at auction N, plus the dividends you collect from auction t on
+//          (each one invested at r until N).
+//   TAKE : the bid you receive at auction t, invested at r until N. After taking you get no dividends.
+// Whichever ends with more money wins. (Installments before auction t are identical on both paths.)
 import { bidOf, installmentOf } from './calc.js';
 
 export const RATES = [8, 10, 12, 15, 18];
@@ -67,15 +68,16 @@ function annualRate(flows) {
   return (1 + (lo + hi) / 2) ** 12 - 1;
 }
 
-/** Final amounts at auction N if the TAKE path invests at `annual` (0.08 = 8%). */
+/** Final amounts at auction N if any money is invested at `annual` (0.08 = 8%). */
 function finalAmounts(chit, rows, t, bid, annual) {
   const N = chit.members;
   const growth = (m) => (1 + monthlyRate(annual)) ** (N - m);
   const bidFv = bid * growth(t);
+  // Dividends a waiter collects that a taker does not: take pays the full installment, wait pays less.
   const extraFv = rows
     .filter((r) => r.m >= t && r.m < N)
     .reduce((s, r) => s + (r.takePay - r.waitPay) * growth(r.m), 0);
-  return { bidFv, extraFv, takeFinal: bidFv - extraFv, waitFinal: chit.value };
+  return { bidFv, extraFv, takeFinal: bidFv, waitFinal: chit.value + extraFv };
 }
 
 /** Take-path final amount minus wait-path final amount (positive = taking wins). */
@@ -117,8 +119,9 @@ export function analyze(chit, t, bid, opts = {}) {
     return { rate, ...f, take: f.takeFinal >= f.waitFinal, minBid: breakEvenBid(chit, t, rate / 100, opts) };
   });
   const waitPaid = total(rows, 'waitPay');
+  const dividendsNominal = rows.filter((r) => r.m >= t && r.m < N).reduce((s, r) => s + r.takePay - r.waitPay, 0);
   return {
-    rows, byRate,
+    rows, byRate, months: N - t, dividendsNominal,
     dividend: plan.own, assumedDividend: plan.assumed,
     assumedSource: opts.futureDividend != null ? 'your estimate' : 'same as this auction',
     waitPaid, waitGot: V, waitProfit: V - waitPaid, waitReturn: annualRate(waitFlows),

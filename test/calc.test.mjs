@@ -162,3 +162,13 @@ test('longer gaps make taking early cheaper per year and easier to win', () => {
   assert.ok(fourMonthly.takeCost < monthly.takeCost);
   assert.ok(fourMonthly.byRate[4].takeFinal - fourMonthly.byRate[4].waitFinal > monthly.byRate[4].takeFinal - monthly.byRate[4].waitFinal);
 });
+
+test('savings table: waiter pays less each auction, savings add up to the dividends', () => {
+  const c = { value: 600000, members: 12, startDate: '2025-01-05', frequency: 4, entries: {} };
+  const a = analyze(c, 2, 520000);
+  assert.equal(a.savings.length, 10);                                  // auctions 2..11
+  assert.ok(a.savings.every((x) => x.save === 8000 && x.takePay - x.waitPay === 8000));
+  assert.equal(a.savings[0].monthsLeft, 40);
+  near(a.savings.reduce((s, x) => s + x.grown, 0), 92373, 1);          // 8% interest on each 8,000
+  near(a.byRate[0].extraFv, 92373, 1);
+});

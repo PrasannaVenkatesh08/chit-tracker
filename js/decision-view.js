@@ -46,14 +46,14 @@ function twoChoices(chit, t, bid, a) {
       h('div', { class: 'box' },
         h('h4', {}, `1. Wait till auction ${N}`),
         line(`Chit pays you at auction ${N}`, money(chit.value)),
-        line(`Dividends you collect on the way`, money(a.dividendsNominal)),
+        line('You pay less on the way (saved)', money(a.dividendsNominal)),
         line('You end with', money(chit.value + a.dividendsNominal), 'total')),
       h('div', { class: 'box' },
         h('h4', {}, `2. Take now (auction ${t})`),
         line('You get today', money(bid)),
         line('You invest it for', monthsText(a.months)),
         line('How that adds up', `${a.auctionsLeft} auctions × ${a.gapMonths} month${a.gapMonths === 1 ? '' : 's'}`),
-        line('Dividends after you take it', 'none'),
+        line('After you take it', 'full installment'),
         line('You end with', `${money(bid)} + interest`, 'total'))));
 }
 
@@ -67,20 +67,21 @@ function rateCard(chit, bid, r) {
       h('span', {}, `If you earn ${r.rate}% a year`),
       h('span', { class: `badge ${r.take ? 'good' : 'bad'}` }, `${r.take ? 'Take' : 'Wait'} wins by ${money(gap)}`)),
     result('Take now', r.takeFinal, `${money(bid)} + ${money(r.bidFv - bid)} interest`),
-    result('Wait', r.waitFinal, `${money(chit.value)} + ${money(r.extraFv)} dividends`));
+    result('Wait', r.waitFinal, `${money(chit.value)} + ${money(r.extraFv)} saved`));
 }
 
 function compareTable(chit, t, bid, a) {
   return h('div', {},
     h('h3', {}, `If you invest the ${money(bid)} for ${a.months} months`),
     h('ul', { class: 'rates' }, a.byRate.map((r) => rateCard(chit, bid, r))),
-    h('p', { class: 'hint' }, 'Waiting also gets a little interest if you invest each dividend at the same return. The better choice is the one that ends with more money.'));
+    h('p', { class: 'hint' }, 'Waiting means you pay less at each auction (installment minus dividend), so that money stays with you and can earn the same return. The better choice is the one that ends with more money.'));
 }
 
 /** Everything else, tucked away. */
 function moreDetails(chit, t, bid, a) {
   const N = chit.members;
   const bidRows = a.byRate.map((r) => [`${r.rate}%`, r.minBid === null ? 'never' : r.minBid === 0 ? 'any bid' : money(r.minBid)]);
+  const savingRows = a.savings.map((x) => [`Auction ${x.m}`, money(x.waitPay), money(x.takePay), money(x.save), money(x.grown)]);
   const payRows = a.rows.map((r) => [
     `Auction ${r.m}${r.m === t ? ' *' : ''}`, money(r.waitPay), dash(r.waitGet), money(r.takePay), dash(r.takeGet)]);
   const otherRows = compareAuctions(chit, a.assumedDividend).map((r) => [
@@ -93,6 +94,9 @@ function moreDetails(chit, t, bid, a) {
     table(['', 'Wait: pay', 'Wait: get', `Take at ${t}: pay`, `Take at ${t}: get`], payRows,
       ['Total', money(a.waitPaid), money(a.waitGot), money(a.takePaid), money(a.takeGot)], true),
     h('p', { class: 'hint' }, `Someone waiting pays ${money(a.assumedDividend)} less than the full installment at auctions 2 to ${N - 1} (their dividend). * = the auction you take.`),
+    h('h3', {}, 'What waiting saves you, auction by auction'),
+    table(['Auction', 'Wait pays', 'Take pays', 'You save', `Grows to at ${RATES[0]}%`], savingRows, ['Total', '', '', money(a.dividendsNominal), money(a.byRate[0].extraFv)], true),
+    h('p', { class: 'hint' }, `At each auction a waiter pays the installment minus the dividend. You do not receive the dividend in hand, you just pay that much less. The money you save is then invested until auction ${N}.`),
     h('h3', {}, 'Yearly numbers'),
     line('Waiting earns you', `${pct(a.waitReturn)} a year`, 'good'),
     line('Taking early costs you', `${pct(a.takeCost)} a year`, 'bad'),

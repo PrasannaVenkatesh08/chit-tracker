@@ -10,9 +10,9 @@
 // bid being tested, or your override); recorded bids for other auctions replace the assumption.
 //
 // Comparing paths at an investment return r (everything counted at the last auction, N):
-//   WAIT : the full chit value at auction N, plus the dividends you collect from auction t on
-//          (each one invested at r until N).
-//   TAKE : the bid you receive at auction t, invested at r until N. After taking you get no dividends.
+//   WAIT : the full chit value at auction N, plus what you save by paying less than a taker from auction t on
+//          (installment minus dividend instead of the full installment); each saving invested at r until N.
+//   TAKE : the bid you receive at auction t, invested at r until N. After taking you pay the full installment.
 // Time is counted in real months: the gap between auctions is `frequency` months (e.g. every 4 months).
 // Whichever ends with more money wins. (Installments before auction t are identical on both paths.)
 import { bidOf, installmentOf, frequencyOf } from './calc.js';
@@ -74,11 +74,17 @@ function finalAmounts(chit, rows, t, bid, annual) {
   const N = chit.members;
   const growth = (m) => (1 + monthlyRate(annual)) ** ((N - m) * frequencyOf(chit));
   const bidFv = bid * growth(t);
-  // Dividends a waiter collects that a taker does not: take pays the full installment, wait pays less.
-  const extraFv = rows
-    .filter((r) => r.m >= t && r.m < N)
-    .reduce((s, r) => s + (r.takePay - r.waitPay) * growth(r.m), 0);
+  // Money a waiter does NOT have to pay (installment minus dividend, versus the taker's full installment).
+  // It stays in the waiter's pocket, so it can earn the same return as the taker's invested bid.
+  const extraFv = savings(chit, rows, t).reduce((s, x) => s + x.save * growth(x.m), 0);
   return { bidFv, extraFv, takeFinal: bidFv, waitFinal: chit.value + extraFv };
+}
+
+/** Per auction from t on: how much less the waiter pays than the taker (the dividend, as a smaller payment). */
+function savings(chit, rows, t) {
+  const N = chit.members;
+  return rows.filter((r) => r.m >= t && r.m < N)
+    .map((r) => ({ m: r.m, waitPay: r.waitPay, takePay: r.takePay, save: r.takePay - r.waitPay, monthsLeft: (N - r.m) * frequencyOf(chit) }));
 }
 
 /** Take-path final amount minus wait-path final amount (positive = taking wins). */
@@ -123,6 +129,7 @@ export function analyze(chit, t, bid, opts = {}) {
   const dividendsNominal = rows.filter((r) => r.m >= t && r.m < N).reduce((s, r) => s + r.takePay - r.waitPay, 0);
   return {
     rows, byRate, dividendsNominal,
+    savings: savings(chit, rows, t).map((x) => ({ ...x, grown: x.save * (1 + monthlyRate(RATES[0] / 100)) ** x.monthsLeft })),
     auctionsLeft: N - t, gapMonths: frequencyOf(chit), months: (N - t) * frequencyOf(chit),
     dividend: plan.own, assumedDividend: plan.assumed,
     assumedSource: opts.futureDividend != null ? 'your estimate' : 'same as this auction',

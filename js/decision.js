@@ -9,9 +9,10 @@
 // Dividend per non-taker is assumed to be the SAME at every auction (the dividend implied by the
 // bid being tested, or your override); recorded bids for other auctions replace the assumption.
 //
-// Comparing paths: each cash flow is grown at an alternative investment rate r up to auction N.
-// "Profit vs investing" = what the chit gives you minus what you would have had by investing every
-// installment at r instead. The better path is the one with the higher profit.
+// Comparing paths at an investment return r: the TAKE path invests the bid until the last auction
+// and, from the auction you take, pays more than a waiter does (full installment vs installment
+// minus dividend). "You end with" = invested bid - those extra payments, both grown at r up to
+// auction N. The WAIT path simply ends with the full chit value. Higher final amount wins.
 import { bidOf, installmentOf } from './calc.js';
 
 export const RATES = [8, 10, 12, 15, 18];
@@ -66,15 +67,21 @@ function annualRate(flows) {
   return (1 + (lo + hi) / 2) ** 12 - 1;
 }
 
-const profitAt = (rows, path, N, annual) => {
-  const i = monthlyRate(annual);
-  return rows.reduce((s, r) => s + net(r, path) * (1 + i) ** (N - r.m), 0);
-};
+/** Final amounts at auction N if the TAKE path invests at `annual` (0.08 = 8%). */
+function finalAmounts(chit, rows, t, bid, annual) {
+  const N = chit.members;
+  const growth = (m) => (1 + monthlyRate(annual)) ** (N - m);
+  const bidFv = bid * growth(t);
+  const extraFv = rows
+    .filter((r) => r.m >= t && r.m < N)
+    .reduce((s, r) => s + (r.takePay - r.waitPay) * growth(r.m), 0);
+  return { bidFv, extraFv, takeFinal: bidFv - extraFv, waitFinal: chit.value };
+}
 
-/** Take-path profit minus wait-path profit at investment rate `annual` (0.08 = 8%). */
+/** Take-path final amount minus wait-path final amount (positive = taking wins). */
 export function takeVsWait(chit, t, bid, annual, opts = {}) {
-  const { rows } = schedule(chit, t, bid, opts);
-  return profitAt(rows, 'take', chit.members, annual) - profitAt(rows, 'wait', chit.members, annual);
+  const f = finalAmounts(chit, schedule(chit, t, bid, opts).rows, t, bid, annual);
+  return f.takeFinal - f.waitFinal;
 }
 
 /** Yearly interest you effectively pay to get the pot at auction t instead of waiting. */
@@ -106,9 +113,8 @@ export function analyze(chit, t, bid, opts = {}) {
   const { rows, plan } = schedule(chit, t, bid, opts);
   const waitFlows = rows.map((r) => ({ m: r.m, amount: net(r, 'wait') }));
   const byRate = RATES.map((rate) => {
-    const waitProfit = profitAt(rows, 'wait', N, rate / 100);
-    const takeProfit = profitAt(rows, 'take', N, rate / 100);
-    return { rate, waitProfit, takeProfit, take: takeProfit >= waitProfit, minBid: breakEvenBid(chit, t, rate / 100, opts) };
+    const f = finalAmounts(chit, rows, t, bid, rate / 100);
+    return { rate, ...f, take: f.takeFinal >= f.waitFinal, minBid: breakEvenBid(chit, t, rate / 100, opts) };
   });
   const waitPaid = total(rows, 'waitPay');
   return {

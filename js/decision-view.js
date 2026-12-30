@@ -2,10 +2,7 @@ import { h, money, pct, fmtDate } from './dom.js';
 import { analyze, compareAuctions, RATES } from './decision.js';
 import { summarize, bidOf, dueDate } from './calc.js';
 
-const signed = (n) => `${n >= 0 ? '+' : '-'}${money(Math.abs(n))}`;
 const dash = (n) => (n ? money(n) : '-');
-const kv = (label, value, tone = '') =>
-  h('div', { class: `kv ${tone}` }, h('span', {}, label), h('strong', {}, value));
 const verdictCell = (win, text) => h('td', { class: win ? 'good' : 'bad' }, text);
 
 function table(headers, body, footer, dense = false) {
@@ -16,64 +13,61 @@ function table(headers, body, footer, dense = false) {
       footer && h('tfoot', {}, h('tr', { class: 'total' }, footer.map((x) => h('td', {}, x))))));
 }
 
-function verdictBox(a, t, bid) {
+/** One-line answer on top. */
+function verdictBox(a, t) {
   const winning = a.byRate.filter((r) => r.take).map((r) => r.rate);
-  const first = RATES[0];
-  const last = RATES.at(-1);
-  let word;
-  let text;
+  const [first, last] = [RATES[0], RATES.at(-1)];
+  const waitLine = a.waitReturn == null ? '' : ` Waiting earns you about ${pct(a.waitReturn)} a year.`;
+  let word = 'DEPENDS';
+  let text = `Taking at auction ${t} wins only if you can invest at ${winning.join('%, ')}% or more.`;
   if (winning.length === 0) {
     word = 'WAIT';
-    text = `Taking auction ${t} at ${money(bid)} costs about ${pct(a.takeCost)} a year. Waiting beats investing the money at any rate from ${first}% to ${last}%.`;
+    text = `Taking at auction ${t} does not beat waiting at any return from ${first}% to ${last}%. You would need about ${pct(a.takeCost)} a year.`;
   } else if (winning.length === RATES.length) {
     word = 'TAKE IT';
-    text = `Taking auction ${t} at ${money(bid)} beats waiting even if you invest at only ${first}%.`;
-  } else {
-    word = 'DEPENDS';
-    text = `Taking auction ${t} at ${money(bid)} wins only if you can earn ${winning.join('%, ')}% or more. Its cost is about ${pct(a.takeCost)} a year.`;
+    text = `Taking at auction ${t} beats waiting even at ${first}%.`;
   }
-  return h('div', { class: `verdict ${winning.length ? 'yes' : 'no'}` }, h('strong', {}, word), h('span', {}, text));
+  return h('div', { class: `verdict ${winning.length ? 'yes' : 'no'}` }, h('strong', {}, word), h('span', {}, text + waitLine));
 }
 
-/** 1) What you put in and get, auction by auction, for both paths. */
-function cashFlowSection(chit, t, bid, a) {
-  const V = chit.value;
-  const rows = a.rows.map((r) => [
-    `Auction ${r.m}${r.m === t ? ' *' : ''}`, money(r.waitPay), dash(r.waitGet), money(r.takePay), dash(r.takeGet)]);
-  return h('div', {},
-    h('h3', {}, 'What you pay and get, auction by auction'),
-    table(['', 'Wait: you pay', 'Wait: you get', `Take at ${t}: you pay`, `Take at ${t}: you get`], rows,
-      ['Total', money(a.waitPaid), money(a.waitGot), money(a.takePaid), money(a.takeGot)], true),
-    h('p', { class: 'hint' }, `Auctions 2 to ${chit.members - 1}: a waiter pays the installment minus a dividend of ${money(a.assumedDividend)} (${a.assumedSource}). * = the auction you take.`),
-    h('div', { class: 'two' },
-      h('div', { class: 'box' }, h('h4', {}, `Wait for auction ${chit.members}`),
-        kv('You put in', money(a.waitPaid)), kv('You get', money(V)), kv('Profit', money(a.waitProfit), 'good'),
-        kv('Interest you earn', `${pct(a.waitReturn)} a year`, 'good')),
-      h('div', { class: 'box' }, h('h4', {}, `Take at auction ${t}`),
-        kv('You put in', money(a.takePaid)), kv('You get', money(bid)), kv('You pay extra', money(a.takePaid - bid), 'bad'),
-        kv('Cost vs waiting', `${pct(a.takeCost)} a year`, 'bad'))));
-}
-
-/** 2) The same comparison if the money is invested at 8/10/12/15/18 percent. */
-function investSection(chit, t, a) {
+/** The main answer: final amount at the end for each investment return. */
+function finalAmountTable(chit, t, bid, a) {
+  const N = chit.members;
   const rows = a.byRate.map((r) => [
-    `${r.rate}%`, signed(r.takeProfit), signed(r.waitProfit), verdictCell(r.take, r.take ? 'Take' : 'Wait'),
+    `${r.rate}%`,
+    h('td', {}, h('strong', {}, money(r.takeFinal)), h('small', { class: 'sub-cell' }, `${money(r.bidFv)} - ${money(r.extraFv)}`)),
+    money(r.waitFinal),
+    verdictCell(r.take, r.take ? 'Take' : 'Wait'),
     r.minBid === null ? 'never' : r.minBid === 0 ? 'any' : money(r.minBid)]);
   return h('div', {},
-    h('h3', {}, 'If you invest the money elsewhere'),
-    table(['Return', `Take at ${t}`, `Wait for ${chit.members}`, 'Better', 'Take only if bid is'], rows),
-    h('p', { class: 'hint' }, `Profit compared with investing every installment at that return. Take = you get the pot at auction ${t} and invest it. Wait = you take the pot at auction ${chit.members}. Higher is better.`));
+    h('div', { class: 'facts' },
+      h('p', {}, h('strong', {}, `Take at auction ${t}: `), `you get ${money(bid)} now and pay ${money(a.takePaid)} in total.`),
+      h('p', {}, h('strong', {}, 'Wait: '), `you pay ${money(a.waitPaid)} in total and get ${money(chit.value)} at auction ${N}.`)),
+    h('h3', {}, `Final amount after auction ${N}, if you invest the ${money(bid)}`),
+    table(['Return', 'Take: you end with', 'Wait: you end with', 'Winner', 'Bid needed'], rows),
+    h('p', { class: 'hint' }, `Take = the ${money(bid)} invested until auction ${N} (first number), minus the ${money(a.takePaid - a.waitPaid)} extra you pay compared with waiting, with interest (second number). Wait = the full ${money(chit.value)}. "Bid needed" is the lowest bid at which taking would win.`));
 }
 
-/** 3) Taking at each other auction, at the likely bid. */
-function otherAuctions(chit, dividend) {
+/** Auction-by-auction payments, for anyone who wants to check the sums. */
+function paymentsDetail(chit, t, a) {
+  const rows = a.rows.map((r) => [
+    `Auction ${r.m}${r.m === t ? ' *' : ''}`, money(r.waitPay), dash(r.waitGet), money(r.takePay), dash(r.takeGet)]);
+  return h('details', { class: 'workings' },
+    h('summary', {}, 'Show what you pay in each auction'),
+    table(['', 'Wait: pay', 'Wait: get', `Take at ${t}: pay`, `Take at ${t}: get`], rows,
+      ['Total', money(a.waitPaid), money(a.waitGot), money(a.takePaid), money(a.takeGot)], true),
+    h('p', { class: 'hint' }, `A waiter pays the installment minus a dividend of ${money(a.assumedDividend)} at auctions 2 to ${chit.members - 1} (${a.assumedSource}). * = the auction you take.`));
+}
+
+/** Taking at each other auction, at the likely bid. */
+function otherAuctionsDetail(chit, dividend) {
   const rows = compareAuctions(chit, dividend).map((r) => [
     `Auction ${r.t}${r.recorded ? ' (real)' : ''}`, money(r.bid), pct(r.cost),
     r.winsAt.length ? `${r.winsAt.join('%, ')}%` : 'none']);
-  return h('div', {},
-    h('h3', {}, 'What about the other auctions?'),
+  return h('details', { class: 'workings' },
+    h('summary', {}, 'What about taking at other auctions?'),
     table(['Auction', 'Likely bid', 'Cost a year', 'Worth it at'], rows),
-    h('p', { class: 'hint' }, `Assumes every non-taker gets ${money(dividend)} at every auction, so the bid rises as fewer members share the discount. "Worth it at" lists the returns from ${RATES[0]}% to ${RATES.at(-1)}% where taking beats waiting.`));
+    h('p', { class: 'hint' }, `Assumes every non-taker gets ${money(dividend)} at every auction, so the bid rises as fewer members share the discount. Recorded bids replace this.`));
 }
 
 const remembered = new Map(); // chit id -> { auction, bid, later }, so re-renders keep what you typed
@@ -106,9 +100,8 @@ export function decisionCard(chit) {
       out.replaceChildren(h('p', { class: 'hint' }, 'Enter the lowest bid in this auction to see the answer.'));
       return;
     }
-    const opts = later.value.trim() === '' ? {} : { futureDividend: Number(later.value) };
-    const a = analyze(chit, t, b, opts);
-    out.replaceChildren(verdictBox(a, t, b), cashFlowSection(chit, t, b, a), investSection(chit, t, a), otherAuctions(chit, a.assumedDividend));
+    const a = analyze(chit, t, b, later.value.trim() === '' ? {} : { futureDividend: Number(later.value) });
+    out.replaceChildren(verdictBox(a, t), finalAmountTable(chit, t, b, a), paymentsDetail(chit, t, a), otherAuctionsDetail(chit, a.assumedDividend));
   };
 
   auction.addEventListener('change', () => { bid.value = bidOf(chit, Number(auction.value)) ?? ''; update(); });

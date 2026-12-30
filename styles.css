@@ -120,3 +120,5 @@ details > summary { cursor: pointer; font-weight: 600; color: var(--brand); padd
 .verdict span { font-size: .92rem; }
 table.dense { font-size: .72rem; }
 table.dense th, table.dense td { padding: 6px 5px; }
+.facts p { margin: 4px 0; font-size: .92rem; }
+.facts { margin: 10px 0 4px; }

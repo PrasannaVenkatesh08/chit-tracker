@@ -94,7 +94,7 @@ test('taking at 1.8L in auction 2 costs about 37.5% a year vs waiting', () => {
 test('at 8..18% an investment never beats waiting (take is worse every time)', () => {
   const a = analyze(chit(), 2, 180000);
   assert.deepEqual(a.byRate.map((r) => r.rate), [8, 10, 12, 15, 18]);
-  assert.ok(a.byRate.every((r) => !r.take && r.waitProfit > r.takeProfit));
+  assert.ok(a.byRate.every((r) => !r.take && r.takeFinal < r.waitFinal));
 });
 
 test('taking only wins when the investment return exceeds the cost', () => {
@@ -132,4 +132,13 @@ test('overview: likely bids rise as fewer members share a constant dividend', ()
   assert.equal(rows[0].bid, 180000);   // auction 2: 2L - 2.5K x 8
   assert.equal(rows[7].bid, 197500);   // auction 9: 2L - 2.5K x 1
   assert.ok(rows.every((r) => r.cost > 0.3));
+});
+
+test('final amounts: take = invested bid minus extra installments, wait = full 2L', () => {
+  const r = analyze(chit(), 2, 180000).byRate[0];            // 8%
+  assert.equal(r.waitFinal, 200000);
+  near(r.takeFinal, r.bidFv - r.extraFv, 0.001);
+  near(r.takeFinal - r.waitFinal, takeVsWait(chit(), 2, 180000, 0.08), 0.001);
+  assert.ok(r.bidFv > 180000 && r.bidFv < 195000);            // 1.8L grown 8 months at 8%
+  assert.ok(r.extraFv > 20000 && r.extraFv < 22000);          // 20K extra (2.5K x 8) plus interest
 });

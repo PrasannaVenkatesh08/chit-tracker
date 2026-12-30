@@ -24,7 +24,6 @@ body {
   font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-main { max-width: 640px; margin: 0 auto; padding: 0 16px 48px; }
 a { color: var(--brand); text-decoration: none; }
 h1 { margin: 6px 0 2px; font-size: 1.7rem; letter-spacing: -.02em; }
 h2 { font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 20px 0 8px; }
@@ -36,16 +35,48 @@ small, .sub, .hint, .empty { color: var(--muted); }
 .notes { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; white-space: pre-wrap; margin-top: 12px; }
 :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 
-/* ---------- header ---------- */
-.top { display: flex; justify-content: space-between; align-items: center; padding: 16px 0 10px; }
+/* ---------- app shell: header, side nav, content ---------- */
+.top { min-height: 63px; position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; color: var(--fg); }
 .logo { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: #fff; font-weight: 700; background: linear-gradient(135deg, var(--brand), var(--brand-dark)); }
-.nav-link { font-size: .88rem; font-weight: 600; padding: 7px 12px; border-radius: 99px; background: var(--brand-soft); }
+.menu-btn { width: 42px; height: 42px; border: 0; border-radius: 12px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; cursor: pointer; }
+.shell { display: flex; align-items: flex-start; min-height: calc(100dvh - 63px); }
+.content { flex: 1; min-width: 0; max-width: 920px; margin: 0 auto; padding: 4px 16px 56px; }
+.sidenav { position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(300px, 84vw); overflow-y: auto; background: var(--card); border-right: 1px solid var(--line);
+  padding: calc(16px + env(safe-area-inset-top)) 12px 20px; transform: translateX(-102%); transition: transform .22s ease; display: flex; flex-direction: column; gap: 4px; }
+.scrim { position: fixed; inset: 0; z-index: 35; background: rgba(0, 0, 0, .45); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.nav-open .sidenav { transform: none; box-shadow: 0 0 40px rgba(0, 0, 0, .3); }
+.nav-open .scrim { opacity: 1; pointer-events: auto; }
+.nav-item { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; color: var(--fg); font-weight: 600; min-height: 46px; }
+.nav-item:hover { background: var(--soft); }
+.nav-item[aria-current="page"] { background: var(--brand-soft); color: var(--brand); }
+.nav-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidenav h2 { margin: 18px 12px 6px; }
+.nav-empty { margin: 0 12px; }
+.nav-add { margin: 8px 0 12px; width: 100%; }
+.avatar { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; font-style: normal; font-size: .8rem; font-weight: 700; background: var(--soft); border: 1px solid var(--line); color: var(--muted); }
+.nav-item[aria-current="page"] .avatar { background: var(--brand); border-color: var(--brand); color: #fff; }
+.nav-item:last-child { margin-top: auto; }
+/* small icons drawn with masks, so there are no image files or emoji */
+.ico { flex: none; width: 22px; height: 22px; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+.ico-menu { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M4 7h16M4 12h16M4 17h16'/%3E%3C/svg%3E"); }
+.ico-home { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10'/%3E%3C/svg%3E"); }
+.ico-gear { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2'/%3E%3C/svg%3E"); }
 .toolbar { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
 .toolbar-actions { display: flex; gap: 6px; }
 .back { font-weight: 600; padding: 8px 0; }
 .update-banner { display: block; width: 100%; padding: 12px 14px; border: 0; background: #b45309; color: #fff; font: inherit; font-weight: 600; text-align: center; cursor: pointer; }
 .version { text-align: center; color: var(--muted); font-size: .72rem; margin-top: 36px; }
+
+/* tablets and up: the side nav stays open and the menu button goes away */
+@media (min-width: 900px) {
+  .menu-btn, .scrim { display: none; }
+  .sidenav { position: sticky; top: 63px; height: calc(100dvh - 63px); flex: none; width: 270px; transform: none; transition: none; box-shadow: none; padding-top: 16px; }
+  .content { padding: 8px 28px 56px; }
+  .toolbar .back { display: none; }
+  .toolbar { justify-content: flex-end; }
+}
+@media (min-width: 1200px) { .content { max-width: 1040px; } }
 
 /* ---------- buttons and forms ---------- */
 .btn { font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 12px; padding: 11px 16px; min-height: 46px; cursor: pointer; }
@@ -80,7 +111,7 @@ details > summary { cursor: pointer; font-weight: 600; color: var(--brand); padd
 .list li > span { text-align: right; }
 .list li a strong { color: var(--fg); }
 .list li.overdue { background: var(--warn); }
-.cards li { margin-bottom: 12px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
 .card-item { position: relative; }
 .card { display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; color: inherit; box-shadow: var(--shadow); }
 .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 1.05rem; }
@@ -97,6 +128,7 @@ progress { width: 100%; height: 8px; accent-color: var(--brand); }
 
 /* ---------- chit page ---------- */
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+@media (min-width: 640px) { .stats { gap: 12px; } .stat { padding: 14px 16px; } .stat strong { font-size: 1.25rem; } }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; box-shadow: var(--shadow); }
 .stat .label { font-size: .72rem; color: var(--muted); }
 .stat strong { font-size: 1.05rem; }
@@ -128,6 +160,7 @@ progress { width: 100%; height: 8px; accent-color: var(--brand); }
 .verdict.yes { background: var(--good-soft); color: var(--good); }
 .verdict.no { background: var(--bad-soft); color: var(--bad); }
 .two { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 640px) { .two { grid-template-columns: 1fr 1fr; } .rates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .rates li { margin: 0; } }
 .box { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: var(--soft); }
 .box h4 { margin: 4px 0 6px; font-size: .92rem; }
 .kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .92rem; }
@@ -160,3 +193,10 @@ table.dense th, table.dense td { padding: 6px 5px; }
 .rate-line span { display: block; font-size: .85rem; color: var(--muted); }
 .rate-line small { display: block; font-size: .74rem; }
 .rate-line strong { font-size: 1.1rem; }
+
+/* wide screens: inputs on the left, answer on the right */
+@media (min-width: 1100px) {
+  .panel.decide { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 28px; align-items: start; }
+  .panel.decide .inputs { position: sticky; top: 84px; }
+  .panel.decide .verdict { margin-top: 0; }
+}

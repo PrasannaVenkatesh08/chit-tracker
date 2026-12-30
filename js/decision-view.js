@@ -140,12 +140,13 @@ export function decisionCard(chit) {
   bid.value = saved?.bid ?? bidOf(chit, Number(auction.value)) ?? '';
   update();
 
-  return h('section', { class: 'panel' },
-    h('label', { class: 'field' }, 'Which auction?', auction),
-    h('label', { class: 'field' }, 'Lowest bid in that auction (₹)', bid),
-    h('details', { class: 'adv' },
-      h('summary', {}, 'Change assumptions'),
-      h('label', { class: 'field' }, 'Dividend per person in other auctions (₹)', later),
-      h('p', { class: 'hint' }, 'By default every other auction pays each person the same dividend as this one. Real recorded bids always replace it.')),
+  return h('section', { class: 'panel decide' },
+    h('div', { class: 'inputs' },
+      h('label', { class: 'field' }, 'Which auction?', auction),
+      h('label', { class: 'field' }, 'Lowest bid in that auction (₹)', bid),
+      h('details', { class: 'adv' },
+        h('summary', {}, 'Change assumptions'),
+        h('label', { class: 'field' }, 'Dividend per person in other auctions (₹)', later),
+        h('p', { class: 'hint' }, 'By default every other auction pays each person the same dividend as this one. Real recorded bids always replace it.'))),
     out);
 }

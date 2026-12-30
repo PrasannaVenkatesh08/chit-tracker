@@ -192,6 +192,27 @@ function chitView(chit) {
 // ---------- router ----------
 let updateReady = false;
 
+// ---------- app shell: header + side nav (a slide-out drawer on phones) ----------
+const setNav = (open) => {
+  document.body.classList.toggle('nav-open', open);
+  document.querySelector('.menu-btn')?.setAttribute('aria-expanded', String(open));
+};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setNav(false); });
+
+const navLink = (href, label, current, ...extra) =>
+  h('a', { href, class: 'nav-item', 'aria-current': current ? 'page' : null }, ...extra, h('span', {}, label));
+
+function sideNav(route, activeId) {
+  return h('nav', { id: 'sidenav', class: 'sidenav', 'aria-label': 'Main' },
+    navLink('#/', 'Home', route !== 'chit' && route !== 'settings', h('i', { class: 'ico ico-home' })),
+    h('h2', {}, 'My chits'),
+    db.chits.length === 0 && h('p', { class: 'hint nav-empty' }, 'No chits yet.'),
+    db.chits.map((c) => navLink(`#/chit/${c.id}`, c.name, route === 'chit' && c.id === activeId,
+      h('i', { class: 'avatar' }, c.name.trim().slice(0, 1).toUpperCase() || '?'))),
+    h('button', { class: 'btn ghost small nav-add', onclick: () => { setNav(false); addOrEditChit(); } }, '+ Add chit'),
+    navLink('#/settings', 'Settings & sync', route === 'settings', h('i', { class: 'ico ico-gear' })));
+}
+
 function render() {
   const [, route, id] = location.hash.split('/');
   const chit = db.chits.find((c) => c.id === id);
@@ -203,11 +224,14 @@ function render() {
   root.replaceChildren(...[
     updateReady && h('button', { class: 'update-banner', onclick: hardRefresh }, 'A newer version is ready. Tap here to update.'),
     h('header', { class: 'top' },
-      h('a', { href: '#/', class: 'brand' }, h('span', { class: 'logo' }, '₹'), 'Chit Tracker'),
-      h('a', { href: '#/settings', class: 'nav-link' }, 'Settings & sync')),
-    view,
-    h('footer', { class: 'version' }, `Version ${APP_VERSION}`),
+      h('button', { class: 'menu-btn', 'aria-label': 'Menu', 'aria-controls': 'sidenav', 'aria-expanded': 'false', onclick: () => setNav(!document.body.classList.contains('nav-open')) }, h('i', { class: 'ico ico-menu' })),
+      h('a', { href: '#/', class: 'brand' }, h('span', { class: 'logo' }, '₹'), 'Chit Tracker')),
+    h('div', { class: 'shell' },
+      sideNav(route, chit?.id),
+      h('div', { class: 'scrim', onclick: () => setNav(false) }),
+      h('main', { class: 'content' }, view, h('footer', { class: 'version' }, `Version ${APP_VERSION}`))),
   ].filter(Boolean)); // replaceChildren would print a literal "false" for the banner when there is no update
+  setNav(false);
   window.scrollTo(0, 0);
 }
 

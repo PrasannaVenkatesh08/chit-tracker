@@ -126,3 +126,4 @@ table.dense th, table.dense td { padding: 6px 5px; }
 .box .kv.total { background: rgba(15, 118, 110, .1); padding: 6px 6px; border-radius: 6px; margin-top: 4px; }
 .verdict span { display: block; }
 td .sub-cell { white-space: nowrap; }
+.update-banner { display: block; width: 100%; padding: 12px 14px; border: 0; background: #b45309; color: #fff; font: inherit; font-weight: 600; text-align: center; cursor: pointer; }

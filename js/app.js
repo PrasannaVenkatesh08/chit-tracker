@@ -4,6 +4,7 @@ import { load, save, newId } from './store.js';
 import { decisionCard } from './decision-view.js';
 import { settingsView } from './settings-view.js';
 import { APP_VERSION } from './version.js';
+import { hardRefresh, watchForUpdates } from './update.js';
 
 let db = load();
 let chitTab = 'auctions';
@@ -169,6 +170,8 @@ function chitView(chit) {
 }
 
 // ---------- router ----------
+let updateReady = false;
+
 function render() {
   const [, route, id] = location.hash.split('/');
   const chit = db.chits.find((c) => c.id === id);
@@ -178,6 +181,7 @@ function render() {
   else if (route === 'chit' && chit) view = chitView(chit);
   else view = dashboardView();
   root.replaceChildren(
+    updateReady && h('button', { class: 'update-banner', onclick: hardRefresh }, 'A newer version is ready. Tap here to update.'),
     h('header', { class: 'top' }, h('a', { href: '#/' }, 'Chit Tracker'), h('a', { href: '#/settings' }, 'Settings & sync')),
     view,
     h('footer', { class: 'version' }, `Version ${APP_VERSION}`));
@@ -186,4 +190,5 @@ function render() {
 
 window.addEventListener('hashchange', render);
 render();
+watchForUpdates(() => { updateReady = true; render(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');

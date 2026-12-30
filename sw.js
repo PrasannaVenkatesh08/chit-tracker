@@ -1,11 +1,11 @@
 // Network-first for our own files (so updates arrive), cache fallback for offline use.
 // Bump VERSION only if you change the precache list.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `chit-tracker-${VERSION}`;
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/calc.js', 'js/decision.js', 'js/decision-view.js', 'js/dom.js',
-  'js/drive.js', 'js/settings-view.js', 'js/store.js', 'js/version.js',
+  'js/drive.js', 'js/settings-view.js', 'js/store.js', 'js/version.js', 'js/update.js',
   'icons/icon-192.png', 'icons/apple-touch-icon.png',
 ];
 
@@ -24,6 +24,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return; // never touch Google calls
+  if (url.search) return; // version checks etc. go straight to the network, never cached
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' })
       .then((res) => {

@@ -7,6 +7,7 @@
 //   received = the prize money of auctions you won (the last auction's prize counts once its date has arrived)
 //   planned  = paid + toPay, the money the period needs from you in total
 //   net      = received - paid
+//   chitValue = the total value of the chits that have an auction in the period (each chit counted once)
 import { trackedRows, todayISO, addMonths } from './calc.js';
 import { PAYEES, payeeIdOf } from './payees.js';
 
@@ -51,7 +52,7 @@ export function periodRange(id, today = todayISO(), custom = {}) {
   return { from: monthStart(key), to: monthEnd(key) };
 }
 
-const blank = () => ({ paid: 0, toPay: 0, received: 0, dividend: 0, count: 0 });
+const blank = () => ({ paid: 0, toPay: 0, received: 0, dividend: 0, count: 0, chitValue: 0 });
 const withPlan = (t) => ({ ...t, planned: t.paid + t.toPay, net: t.received - t.paid });
 
 function add(t, r) {
@@ -85,7 +86,11 @@ export function periodReport(chits, { from, to, payee = 'all' }) {
       if (r.due < from || r.due > to) continue;
       [total, mine, bucket(months, r.due.slice(0, 7)), bucket(byPayee, who)].forEach((t) => add(t, r));
     }
-    if (mine.count) byChit.push({ chit, ...withPlan(mine) });
+    if (!mine.count) continue;
+    mine.chitValue = chit.value;
+    total.chitValue += chit.value;
+    bucket(byPayee, who).chitValue += chit.value;
+    byChit.push({ chit, ...withPlan(mine) });
   }
 
   const keys = [...months.keys()].sort();

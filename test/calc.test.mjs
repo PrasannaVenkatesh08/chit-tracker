@@ -816,3 +816,13 @@ test('take vs wait with no history: only the auctions from the tracking start ca
   assert.equal(a.takePaid, 5 * 20000);                       // full installment from auction 6 on
   assert.equal(compareAuctions(c, () => 2500).map((r) => r.t)[0], 6);   // earlier auctions are not offered
 });
+
+test('report: total chit value, per payee, counts each chit once and only chits that have an auction in the period', () => {
+  const mk = (id, value, payee, startDate) => ({ id, name: id, value, members: 10, startDate, frequency: 1, payee, owner: payee, entries: {} });
+  const chits = [mk('a', 200000, 'me', '2025-01-05'), mk('b', 300000, 'me', '2025-01-05'), mk('c', 100000, 'father', '2025-01-05'), mk('d', 500000, 'father', '2030-01-05')];
+  const rep = periodReport(chits, { from: '2025-01-01', to: '2025-12-31' });
+  assert.equal(rep.chitValue, 600000);                                               // d starts in 2030: not in this period
+  assert.deepEqual(Object.fromEntries(rep.payees.map((p) => [p.payee, p.chitValue])), { me: 500000, father: 100000 });
+  assert.equal(periodReport(chits, { from: '2025-01-01', to: '2025-12-31', payee: 'father' }).chitValue, 100000);
+  assert.equal(periodReport(chits, { from: '2025-03-01', to: '2025-03-31' }).chitValue, 600000);   // a monthly chit has an auction every month
+});

@@ -52,6 +52,7 @@ const monthRows = (rep) => rep.months.map((m) => [
   dash(m.paid), dash(m.toPay), dash(m.received)]);
 
 const sumRow = (label, rep) => [label, money(rep.paid), money(rep.toPay), money(rep.received)];
+const personRow = (label, r) => [label, money(r.chitValue), money(r.paid), money(r.toPay), money(r.received)];
 
 /** Expenses: money paid and received over a period, for everyone or one payee, with charts. */
 export function reportView(db, rerender) {
@@ -94,6 +95,7 @@ export function reportView(db, rerender) {
       stat('Total due', money(rep.planned)),
       stat('Received − paid', money(rep.net), netTone(rep.net)),
       stat('Per month', money(rep.average))),
+    h('div', { class: 'stats' }, stat(`Total chit value${who}`, money(rep.chitValue))),
 
     rep.months.length > 0 && [
       h('h2', {}, 'Paid and received by month'),
@@ -110,11 +112,11 @@ export function reportView(db, rerender) {
       table(['Chit', 'Paid', 'To pay', 'Received'],
         rep.chits.map((c) => [h('td', {}, c.chit.name, h('span', { class: 'sub-cell' }, names[payeeIdOf(c.chit)])), dash(c.paid), dash(c.toPay), dash(c.received)]),
         sumRow('Total', rep), 'nums')],
-    choice.payee === 'all' && rep.payees.length > 1 && [
+    choice.payee === 'all' && rep.payees.length > 0 && [
       h('h2', {}, 'By person'),
-      table(['Payee', 'Paid', 'To pay', 'Received'],
-        rep.payees.map((p) => [names[p.payee], dash(p.paid), dash(p.toPay), dash(p.received)]),
-        sumRow('Total', rep), 'nums')],
+      table(['Payee', 'Chit value', 'Paid', 'To pay', 'Received'],
+        rep.payees.map((p) => personRow(names[p.payee], p)),
+        personRow('Total', rep), 'nums')],
 
     insights(rep).length > 0 && [
       h('h2', {}, 'Worth knowing'),

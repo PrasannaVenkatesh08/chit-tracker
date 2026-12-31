@@ -27,6 +27,7 @@ export function toast(msg) {
 }
 
 function control(f, value) {
+  if (f.type === 'output') return h('output', { name: f.key, class: 'readout' }, '—');
   if (f.type === 'textarea') return h('textarea', { name: f.key, rows: 3 }, value ?? '');
   if (f.type === 'checkbox') return h('input', { name: f.key, type: 'checkbox', checked: !!value });
   if (f.type === 'select') {
@@ -42,6 +43,7 @@ function control(f, value) {
 function readForm(form, fields) {
   const out = {};
   for (const f of fields) {
+    if (f.type === 'output') continue;
     const el = form.elements[f.key];
     if (f.type === 'checkbox') out[f.key] = el.checked;
     else if (f.type === 'number' || f.numeric) out[f.key] = el.value.trim() === '' ? null : Number(el.value);
@@ -53,6 +55,7 @@ function readForm(form, fields) {
 /**
  * Generic modal form.
  * fields: [{key,label,type,step,required,min,options}], values: initial object.
+ * A field of type 'output' is read-only: derive(values) gives its text and is re-run on every change.
  * extra: [{label, danger, run(values)}] additional buttons (e.g. Delete).
  * message: optional explanation under the title. danger: make the main button red (for confirmations).
  * Resolves with the values object on save, or null when cancelled.
@@ -74,6 +77,16 @@ export function openForm({ title, message, fields, values = {}, saveLabel = 'Sav
           }, x.label)),
         h('button', { type: 'submit', class: `btn ${danger ? 'danger-fill' : 'primary'}` }, saveLabel)),
     );
+    const outputs = fields.filter((f) => f.type === 'output');
+    const refresh = () => {
+      const now = readForm(form, fields);
+      for (const f of outputs) form.elements[f.key].value = f.derive(now);
+    };
+    if (outputs.length) {
+      form.addEventListener('input', refresh);
+      form.addEventListener('change', refresh);
+      refresh();
+    }
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       resolve(readForm(form, fields));

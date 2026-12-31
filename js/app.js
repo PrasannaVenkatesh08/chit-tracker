@@ -33,7 +33,6 @@ const chitFields = (current) => [
 ];
 
 const WINNERS = [
-  { value: '', label: 'Not recorded' },
   { value: 'other', label: 'Someone else' },
   { value: 'me', label: 'Me' },
 ];
@@ -68,19 +67,28 @@ async function editMonth(chit, n) {
   const e = entryOf(chit, n);
   const isAuction = n > 1 && n < chit.members;
   const nextBefore = n < chit.members ? dueDate(chit, n + 1) : null;   // to keep it in place if only this auction moves
+  const entryFrom = (v) => ({
+    ...(v.bid != null && { bid: v.bid }), winner: v.winner,
+    paid: v.paid || v.paidOverride != null, ...(v.paidOverride != null && { paidOverride: v.paidOverride }),
+  });
+  const dividendNow = (v) => {
+    if (v.bid == null && v.paidOverride == null) return '—';
+    return money(rows({ ...chit, entries: { ...chit.entries, [n]: entryFrom(v) } })[n - 1].myDividend);
+  };
   const fields = [
-    { key: 'auctionDate', label: `Auction date (the schedule says ${fmtDate(scheduledDate(chit, n))}). Change it if the auction was moved`, type: 'date' },
-    ...(nextBefore ? [{ key: 'moveLater', label: 'If I changed the date, move the later auctions by the same shift (untick to move only this one)', type: 'checkbox' }] : []),
+    { key: 'auctionDate', label: 'Date', type: 'date' },
+    ...(nextBefore ? [{ key: 'moveLater', label: 'Move later auctions', type: 'checkbox' }] : []),
     ...(isAuction ? [
-      { key: 'bid', label: 'Lowest (winning) bid (₹)', type: 'number', min: 0 },
-      { key: 'winner', label: 'Who won the auction?', type: 'select', options: WINNERS },
+      { key: 'bid', label: 'Bid value', type: 'number', min: 0 },
+      { key: 'winner', label: 'Winner', type: 'select', options: WINNERS },
     ] : []),
-    { key: 'paid', label: `I paid for this auction (expected ${money(row.expected)})`, type: 'checkbox' },
-    { key: 'paidOverride', label: `Amount you actually paid, round-off included (₹). Leave empty if exactly ${money(row.expected)}. Your dividend = installment ${money(installmentOf(chit))} − this amount`, type: 'number', min: 0 },
+    { key: 'paid', label: 'Paid', type: 'checkbox' },
+    { key: 'paidOverride', label: 'Paid amount', type: 'number', min: 0 },
+    ...(isAuction ? [{ key: 'dividend', label: 'Dividend', type: 'output', derive: dividendNow }] : []),
   ];
   const res = await openForm({
     title: `Auction ${n} · ${fmtDate(row.due)}`, fields,
-    values: { ...e, auctionDate: row.due, moveLater: true },
+    values: { ...e, winner: e.winner ?? 'other', moveLater: true },
     extra: [{ label: 'Clear', run: () => { delete chit.entries[n]; persist(); } }],
   });
   if (!res) return;
@@ -88,6 +96,7 @@ async function editMonth(chit, n) {
   const alreadyMine = Object.keys(chit.entries).find((m) => Number(m) !== n && chit.entries[m].winner === 'me');
   if (res.winner === 'me' && alreadyMine) return toast(`You already took this chit in auction ${alreadyMine}.`);
   if (res.paidOverride != null) res.paid = true;   // typing what you paid means you paid
+  if (res.winner === 'other' && res.bid == null) res.winner = null;       // "Someone else" is only a default until a bid is entered
   const moveLater = res.moveLater;
   delete res.moveLater;                                                      // a form switch, not data
   if (!res.auctionDate || res.auctionDate === scheduledDate(chit, n)) res.auctionDate = null;   // only keep a date you changed
@@ -97,7 +106,7 @@ async function editMonth(chit, n) {
   if (nextBefore && !moveLater && dueDate(chit, n + 1) !== nextBefore) (chit.entries[n + 1] ??= {}).auctionDate = nextBefore;
   persist();
   const dividend = paidDividend(chit, n);
-  if (dividend != null) toast(`Dividend counted: ${money(dividend)} (${money(installmentOf(chit))} − ${money(res.paidOverride)} paid)`);
+  if (dividend != null) toast(`Dividend ${money(dividend)}`);
 }
 
 function togglePaid(chit, n) {

@@ -388,3 +388,10 @@ test('returns date each payment by its auction, and an old saved "paid on" date 
   assert.equal(summarize(legacy).irr, summarize(plain).irr);
   assert.equal('paidDate' in rows(legacy)[0], false);
 });
+
+test('rows tell whether an auction is before you took the chit (no dividend after)', () => {
+  const rs = rows(fifty({ 3: { bid: 300000, winner: 'me' } }));
+  assert.deepEqual([2, 3, 4].map((n) => rs[n - 1].beforeTaking), [true, false, false]);
+  assert.equal(rs[3].myDividend, 0);
+  assert.equal(rows(fifty({}))[3].beforeTaking, true);          // nothing decided yet
+});

@@ -1,19 +1,15 @@
 import { h, money, fmtDate } from './dom.js';
 import { todayISO } from './calc.js';
 
+const WINNER_TEXT = { me: 'Me', other: 'Someone else' };
+
+/** Card text: Bid, Winner, Dividend (an auction month); just the winner for the first and last month. */
 function detailOf(chit, r) {
-  const N = chit.members;
-  const parts = [];
-  if (r.n === 1) parts.push('Agent takes the pot');
-  else if (r.n === N) parts.push(r.winner === 'me' ? `You take the full ${money(chit.value)}` : 'Last member takes the full pot');
-  else {
-    parts.push(r.bid == null ? 'Bid not recorded yet · tap to enter it' : `Bid ${money(r.bid)}`);
-    if (r.winner) parts.push(r.winner === 'me' ? 'You won' : 'Someone else won');
-    if (r.myDividend) parts.push(`Dividend ${money(r.myDividend)}`);
-  }
-  if (r.dateSet) parts.push('date set by you');
-  if (r.roundOff) parts.push(`round-off ${r.roundOff > 0 ? '+' : '−'}${money(Math.abs(r.roundOff))}`);
-  return parts.join(' · ');
+  if (r.n === 1) return 'Agent';
+  const winner = WINNER_TEXT[r.winner];
+  if (r.n === chit.members) return winner;
+  const dividend = r.beforeTaking && r.bid == null && !r.myDividend ? '—' : money(r.myDividend);   // after you took it: always 0
+  return [`Bid ${r.bid == null ? '—' : money(r.bid)}`, winner, `Dividend ${dividend}`].filter(Boolean).join(' · ');
 }
 
 /**
@@ -27,7 +23,7 @@ export function paymentRow(chit, r, { showChit = false, onEdit, onToggle }) {
     h('button', { class: 'row-btn', onclick: onEdit },
       h('span', { class: 'm' }, title),
       h('span', { class: 'a' }, money(r.paid ? r.paidAmount : r.expected)),
-      h('span', { class: 'x' }, `${fmtDate(r.due)}${overdue ? ' · overdue' : ''} · ${detailOf(chit, r)}`)),
+      h('span', { class: 'x' }, [fmtDate(r.due) + (overdue ? ' · overdue' : ''), detailOf(chit, r)].filter(Boolean).join(' · '))),
     h('button', {
       class: `paid-toggle ${r.paid ? 'on' : ''}`, 'aria-pressed': String(r.paid),
       'aria-label': `${r.paid ? 'Unmark' : 'Mark'} ${chit.name} auction ${r.n} as paid`,

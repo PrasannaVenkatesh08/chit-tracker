@@ -92,7 +92,7 @@ export function rows(chit) {
     const typed = paid && typeof e.paidOverride === 'number';
     return {
       n, due, bid, winner, perHead, myDividend, expected, paid,
-      dateSet: !!e.auctionDate,
+      dateSet: !!e.auctionDate, beforeTaking,
       paidAmount: paid ? (typed ? e.paidOverride : expected) : null,
       roundOff: typed ? e.paidOverride - expected : 0,
       // The last month's prize only counts once that month has arrived.

@@ -76,18 +76,16 @@ Auctions happen every `frequency` months (set per chit; 1 = monthly, 4 = every 4
 Each month you only record the **lowest bid**, **who won** and whether **you paid**. Dividends and your
 installment are worked out for you.
 
-### Entering what you really paid (round-off)
+### The auction popup
 
-Tap an auction row, tick **I paid** and type the **amount you actually paid**. Your dividend is then
-`installment - amount paid`, not the dividend worked out from the bid. Example: installment 50,000, the bid says
-pay 25,000, the agent rounds it to 26,000, so the dividend counted is 24,000. The decision card uses the same real
-dividends for auctions you already paid.
+Tap an auction card. Fields: **Date**, **Bid value**, **Winner** (Someone else / Me), **Paid**, **Paid amount**,
+**Dividend** (shown live, read-only).
 
-### Moving an auction date
-
-Tap an auction row and change **Auction date** when the auction was postponed (or brought forward). The date is saved
-with the chit and used everywhere (rows, month by month, next dues, overdue, returns). By default the later auctions
-follow the same shift; untick the box to move only that one. Set the date back to the schedule's date to undo it.
+- **Dividend** = installment - paid amount when you typed one (50,000 installment, bid says 25,000, you paid a rounded
+  26,000: dividend 24,000), otherwise it comes from the bid.
+- **Date** is empty unless you set one. Fill it when an auction is moved; it is saved and used everywhere. The later
+  auctions follow the shift unless you untick **Move later auctions**. Empty it to go back to the schedule.
+- **Winner** starts as Someone else and is saved once a bid is entered (or you pick Me).
 
 ### Month by month
 

@@ -480,3 +480,32 @@ test('inflation switch is remembered, with defaults', () => {
   memory.set('chit-tracker.inflation', '{{bad');
   assert.deepEqual(accounts.getInflation(), { on: false, rate: 6 });
 });
+
+// ---- future dividends = the average of the dividends already known ----
+test('future dividends are the average of this auction and the recorded ones', () => {
+  // Tested auction 2: 2L - 1.8L bid = 20,000 shared by 8 = 2,500. Recorded: auction 5 = 30,000 / 5 = 6,000, auction 6 = 20,000 / 4 = 5,000.
+  const c = chit({ 5: { bid: 170000, winner: 'other' }, 6: { bid: 180000, winner: 'other' } });
+  const a = analyze(c, 2, 180000);
+  const rows = schedule(c, 2, 180000).rows;
+  assert.equal(a.assumedDividend, 4500);                              // (2,500 + 6,000 + 5,000) / 3
+  assert.equal(a.assumedSource, 'average of 3 auctions');
+  assert.equal(rows[2].dividend, 4500);                               // auction 3: nothing recorded -> the average
+  assert.equal(rows[2].origin, 'average');
+  assert.equal(rows[4].dividend, 6000);                               // recorded ones stay as they are
+  assert.equal(rows[5].dividend, 5000);
+  assert.equal(rows[1].dividend, 2500);                               // the tested auction keeps its own
+});
+
+test('the average also uses what you really paid, and your own estimate replaces it', () => {
+  const c = chit({ 4: { paid: true, paidOverride: 16500 }, 5: { bid: 170000, winner: 'other' } });   // dividends 3,500 and 6,000
+  assert.equal(analyze(c, 2, 180000).assumedDividend, 4000);          // (2,500 + 3,500 + 6,000) / 3
+  const mine = analyze(c, 2, 180000, { futureDividend: 1000 });
+  assert.equal(mine.assumedDividend, 1000);
+  assert.equal(mine.assumedSource, 'your estimate');
+});
+
+test('with nothing recorded the average is just the tested auction (as before)', () => {
+  const a = analyze(chit(), 2, 180000);
+  assert.equal(a.assumedDividend, 2500);
+  assert.equal(a.assumedSource, 'same as this auction');
+});

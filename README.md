@@ -157,7 +157,9 @@ so each non-taker gets 2.5K, assumed to repeat at every later auction):
 It then compares both paths if the money is invested at 8%, 10%, 12%, 15% and 18%
 ("profit compared with investing every installment at that return"), the lowest bid worth taking at
 each return, and what taking at each of the other auctions would look like.
-Recorded bids always replace the constant-dividend assumption.
+Recorded bids (and the amounts you really paid) always replace the assumption. For auctions with nothing recorded, the dividend is assumed to be
+the **average** of the dividends already known plus the one for the bid you are testing (with nothing recorded yet, that is just the tested bid).
+Typing your own number in *Dividend per person in other auctions* replaces the average.
 
 ## Tests
 

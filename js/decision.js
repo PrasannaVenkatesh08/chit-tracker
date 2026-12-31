@@ -8,8 +8,10 @@
 //          earlier auctions are already taken off), the full installment from t on, and you receive the bid
 //          at auction t.
 //
-// Dividend per non-taker is assumed to be the SAME at every auction (the dividend implied by the
-// bid being tested, or your override); recorded bids for other auctions replace the assumption.
+// Dividend per non-taker: for an auction whose bid you recorded (or whose real payment you typed) the real figure is
+// used. For every other auction the dividend is assumed to be the AVERAGE of those known ones together with the
+// dividend of the bid being tested (or your own estimate, which replaces the average). With nothing recorded yet,
+// that average is simply the tested bid's dividend.
 //
 // Final profit (what the screen compares) = money you get back - money you paid in, in total:
 //   WAIT : chit value - everything you paid (after dividends).
@@ -25,19 +27,31 @@ import { bidOf, installmentOf, frequencyOf, paidDividend } from './calc.js';
 
 export const RATES = [5, 8, 10, 12, 15, 18];
 
+const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
+
+/** The dividend of auction m if it is already known (what you really paid, else worked out from the recorded bid), else null. */
+function knownDividend(chit, m) {
+  const actual = paidDividend(chit, m);
+  if (actual != null) return { value: actual, origin: 'what you paid' };
+  const bid = bidOf(chit, m);
+  return bid != null ? { value: (chit.value - bid) / (chit.members - m), origin: 'recorded' } : null;
+}
+
 function dividendPlan(chit, t, bid, futureDividend) {
   const { members: N, value: V } = chit;
   const own = (V - bid) / (N - t);
-  const assumed = futureDividend ?? own;
+  const knownOthers = [];
+  for (let m = 2; m < N; m++) {
+    const k = m === t ? null : knownDividend(chit, m);
+    if (k) knownOthers.push(k.value);
+  }
+  const average = mean([own, ...knownOthers]);
+  const assumed = futureDividend ?? average;
   const at = (m) => {
     if (m === t) return { value: own, origin: 'tested bid' };
-    const actual = paidDividend(chit, m);
-    if (actual != null) return { value: actual, origin: 'what you paid' };
-    const known = bidOf(chit, m);
-    if (known != null) return { value: (V - known) / (N - m), origin: 'recorded' };
-    return { value: assumed, origin: futureDividend != null ? 'your estimate' : 'same as this auction' };
+    return knownDividend(chit, m) ?? { value: assumed, origin: futureDividend != null ? 'your estimate' : 'average' };
   };
-  return { own, assumed, at };
+  return { own, assumed, at, sampleSize: knownOthers.length + 1 };
 }
 
 /** Auction-by-auction money for both paths. */
@@ -154,7 +168,7 @@ export function analyze(chit, t, bid, opts = {}) {
     rows, byRate,
     auctionsLeft: N - t, gapMonths: frequencyOf(chit), months: (N - t) * frequencyOf(chit), tax: opts.tax ?? 0, inflation: opts.inflation ?? 0, mode: opts.mode ?? 'compound',
     dividend: plan.own, assumedDividend: plan.assumed,
-    assumedSource: opts.futureDividend != null ? 'your estimate' : 'same as this auction',
+    assumedSource: opts.futureDividend != null ? 'your estimate' : plan.sampleSize > 1 ? `average of ${plan.sampleSize} auctions` : 'same as this auction',
     waitPaid, waitGot: V, waitProfit: V - waitPaid, waitReturn: annualRate(waitFlows),
     waitRealReturn: realRate(annualRate(waitFlows), opts.inflation ?? 0),
     takePaid: total(rows, 'takePay'), takeGot: bid,

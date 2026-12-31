@@ -1,6 +1,6 @@
 // Network-first for our own files (so updates arrive), cache fallback for offline use.
 // Bump VERSION only if you change the precache list.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = `chit-tracker-${VERSION}`;
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',

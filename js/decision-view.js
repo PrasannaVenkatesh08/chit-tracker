@@ -109,7 +109,7 @@ function moreDetails(chit, t, bid, si, a) {
     h('h3', {}, 'What you pay in each auction'),
     table(['', 'Wait: pay', 'Wait: get', `Take at ${t}: pay`, `Take at ${t}: get`], payRows,
       ['Total', money(a.waitPaid), money(a.waitGot), money(a.takePaid), money(a.takeGot)], 'dense'),
-    h('p', { class: 'hint' }, `A dividend is not received in hand: from auction 2 you just pay ${money(a.assumedDividend)} less than the full installment (up to auction ${N - 1}). After you take the chit you pay the full installment. * = the auction you take.`),
+    h('p', { class: 'hint' }, `A dividend is not received in hand: from auction 2 you just pay less than the full installment (up to auction ${N - 1}). Auctions without a recorded bid use ${money(a.assumedDividend)} (${a.assumedSource}). After you take the chit you pay the full installment. * = the auction you take.`),
     h('h3', {}, 'Yearly numbers'),
     line('Waiting earns you', `${pct(a.waitReturn)} a year`, 'good'),
     a.inflation > 0 && line('After inflation', `${pct(a.waitRealReturn)} a year`, 'good'),
@@ -117,7 +117,7 @@ function moreDetails(chit, t, bid, si, a) {
     line('Taking early needs, compound interest', `${pct(a.breakEvenRate)} a year`, 'bad'),
     h('h3', {}, 'What if you take at a different auction?'),
     table(['Auction', 'Likely bid', 'SI needs', 'CI needs'], otherRows),
-    h('p', { class: 'hint' }, `Assumes every person who has not taken the chit gets ${money(a.assumedDividend)} at every auction, so the bid goes up as fewer people share it. Real recorded bids replace this.`));
+    h('p', { class: 'hint' }, `Assumes every person who has not taken the chit gets ${money(a.assumedDividend)} (${a.assumedSource}) at every auction without a recorded bid, so the bid goes up as fewer people share it. Real recorded bids replace this.`));
 }
 
 const remembered = new Map(); // chit id -> { auction, bid, later }, so re-renders keep what you typed
@@ -137,7 +137,7 @@ export function decisionCard(chit) {
   const auction = h('select', {}, auctions.map((n) =>
     h('option', { value: n, selected: n === (s.auctionMonth ?? N - 1) }, `Auction ${n} · ${fmtDate(dueDate(chit, n))}`)));
   const bid = h('input', { type: 'number', min: 0, max: chit.value, step: 'any', inputmode: 'decimal', placeholder: `e.g. ${Math.round(chit.value * 0.9)}` });
-  const later = h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', placeholder: 'same as this auction' });
+  const later = h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', placeholder: 'average of the known ones' });
   const out = h('div', { 'aria-live': 'polite' });
   const taxOn = h('input', { type: 'checkbox', checked: getTaxSlab() != null });
   const slab = h('select', {}, TAX_SLABS.map((n) => h('option', { value: n, selected: n === (getTaxSlab() ?? 30) }, `${n}%`)));

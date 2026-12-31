@@ -16,6 +16,18 @@ gh api -X POST repos/:owner/chit-tracker/pages -f "source[branch]=main" -f "sour
 The site appears at `https://prasannavenkatesh08.github.io/chit-tracker/` after a minute.
 The repo contains only code. Your financial data never goes in git, it stays on your phone and in your Drive.
 
+### Private hosting (repo private, page locked to you): Cloudflare Pages + Access
+
+GitHub Pages cannot host a private repo on a free account, so use Cloudflare (free):
+
+1. <https://dash.cloudflare.com/> > **Workers & Pages > Create > Pages > Connect to Git**, pick the private
+   `chit-tracker` repo. Framework preset **None**, build command empty, output directory `/`. Every push to `main` redeploys.
+2. Your site is `https://chit-tracker.pages.dev` (or the name you chose).
+3. **Zero Trust > Access > Applications > Add > Self-hosted**: domain `chit-tracker.pages.dev`,
+   policy **Allow** where *Emails* is your email. Set the session duration to the longest allowed (so you log in rarely).
+4. In Google Cloud add `https://chit-tracker.pages.dev` to *Authorised JavaScript origins* (see section 3).
+5. Also lock the preview URLs: add `*.chit-tracker.pages.dev` to the same Access application.
+
 ## 2. Install on iPhone
 
 1. Open the URL in **Safari**.

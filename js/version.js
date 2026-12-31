@@ -1,2 +1,2 @@
 // Shown at the bottom of every page so you can tell which version your phone is running.
-export const APP_VERSION = '2026-12-31 p: Settings shows the origin to register in Google Cloud';
+export const APP_VERSION = '2026-12-31 q: manifest sends login cookie (for Cloudflare Access)';

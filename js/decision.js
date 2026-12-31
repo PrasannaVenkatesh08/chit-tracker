@@ -29,7 +29,7 @@
 // Time is counted in real months: the gap between auctions is `frequency` months (e.g. every 4 months).
 // Inflation (opts.inflation, 0.06 = 6% a year, optional): every amount is counted in today's rupees, i.e. divided by
 // (1 + inflation) ^ years until it is paid or received. Off (0) = the plain numbers above.
-import { bidOf, installmentOf, frequencyOf, paidDividend, dueDate } from './calc.js';
+import { bidOf, installmentOf, frequencyOf, paidDividend, dueDate, trackFromOf } from './calc.js';
 
 export const RATES = [5, 8, 10, 12, 15, 18];
 
@@ -90,19 +90,21 @@ function dividendPlan(chit, t, bid, opts = {}) {
   return { own, projected, method, at, assumed: later.length ? mean(later) : average, sampleSize: known.length + 1 };
 }
 
-/** Auction-by-auction money for both paths. */
+/** Auction-by-auction money for both paths, from the auction the chit is tracked from (earlier rows carry 0). */
 export function schedule(chit, t, bid, opts = {}) {
   const { members: N, value: V } = chit;
   const base = installmentOf(chit);
   const plan = dividendPlan(chit, t, bid, opts);
+  const start = trackFromOf(chit);
   const rows = [];
   for (let m = 1; m <= N; m++) {
     const div = m > 1 && m < N ? plan.at(m) : { value: 0, origin: '' };
-    const waitPay = base - div.value;
+    const tracked = m >= start;                       // earlier auctions are history nobody has: no money in either path
+    const waitPay = tracked ? base - div.value : 0;
     rows.push({
-      m, dividend: div.value, origin: div.origin,
+      m, tracked, dividend: div.value, origin: div.origin,
       waitPay, waitGet: m === N ? V : 0,
-      takePay: m < t ? waitPay : base, takeGet: m === t ? bid : 0,
+      takePay: !tracked ? 0 : m < t ? waitPay : base, takeGet: m === t ? bid : 0,
     });
   }
   return { rows, plan };
@@ -289,7 +291,7 @@ export function compareAuctions(chit, projected, opts = {}) {
   const { members: N, value: V } = chit;
   const shared = { ...opts, projected };
   const out = [];
-  for (let t = 2; t < N; t++) {
+  for (let t = Math.max(2, trackFromOf(chit)); t < N; t++) {
     const bid = bidOf(chit, t) ?? V - projected(t) * (N - t);
     out.push({
       t, bid, recorded: bidOf(chit, t) != null,

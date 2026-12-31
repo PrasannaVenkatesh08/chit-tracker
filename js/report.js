@@ -1,4 +1,4 @@
-// How much was paid and received over a period. Pure maths on top of calc.rows(): no DOM, no storage.
+// How much was paid and received over a period. Pure maths on top of calc.trackedRows(): no DOM, no storage.
 //
 // Every installment and every prize is dated by the auction it belongs to (its due date), the same way the
 // rest of the app dates them. For the auctions that fall in the period:
@@ -7,7 +7,7 @@
 //   received = the prize money of auctions you won (the last auction's prize counts once its date has arrived)
 //   planned  = paid + toPay, the money the period needs from you in total
 //   net      = received - paid
-import { rows, todayISO, addMonths } from './calc.js';
+import { trackedRows, todayISO, addMonths } from './calc.js';
 import { PAYEES, payeeIdOf } from './payees.js';
 
 export const PERIODS = [
@@ -81,7 +81,7 @@ export function periodReport(chits, { from, to, payee = 'all' }) {
     const who = payeeIdOf(chit);
     if (payee !== 'all' && who !== payee) continue;
     const mine = blank();
-    for (const r of rows(chit)) {
+    for (const r of trackedRows(chit)) {
       if (r.due < from || r.due > to) continue;
       [total, mine, bucket(months, r.due.slice(0, 7)), bucket(byPayee, who)].forEach((t) => add(t, r));
     }

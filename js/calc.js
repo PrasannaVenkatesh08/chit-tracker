@@ -43,6 +43,17 @@ export function scheduledDate(chit, n) {
 export const dueDate = (chit, n) => entryOf(chit, n).auctionDate || scheduledDate(chit, n);
 export const installmentOf = (chit) => chit.value / chit.members;
 
+/**
+ * The auction a chit is tracked from (1 = the whole history is known). Earlier auctions are "not tracked": they are never
+ * overdue and do not count in any total, report or XIRR, because nobody has their payments handy. Their bids can still be typed.
+ */
+export const trackFromOf = (chit) => Math.min(chit.members, Math.max(1, Math.floor(Number(chit.trackFrom)) || 1));
+
+/** The auction that has not happened yet today: the first one due today or later (the last auction if all are past). */
+export function currentAuctionOf(chit, today = todayISO()) {
+  return monthsOf(chit).find((n) => dueDate(chit, n) >= today) ?? chit.members;
+}
+
 const monthsOf = (chit) => Array.from({ length: chit.members }, (_, i) => i + 1);
 const auctionMonths = (chit) => monthsOf(chit).filter((n) => n > 1 && n < chit.members);
 
@@ -97,7 +108,7 @@ export function rows(chit) {
     const typed = paid && typeof e.paidOverride === 'number';
     return {
       n, due, bid, winner, perHead, myDividend, expected, paid,
-      dateSet: !!e.auctionDate, beforeTaking,
+      tracked: n >= trackFromOf(chit), dateSet: !!e.auctionDate, beforeTaking,
       paidAmount: paid ? (typed ? e.paidOverride : expected) : null,
       roundOff: typed ? e.paidOverride - expected : 0,
       // The last month's prize only counts once that month has arrived.
@@ -105,6 +116,9 @@ export function rows(chit) {
     };
   });
 }
+
+/** The rows that count in totals: from the tracking start on. */
+export const trackedRows = (chit) => rows(chit).filter((r) => r.tracked);
 
 /** XIRR via bisection. flows: [{date, amount}] sorted by date. Returns null if undefined. */
 export function xirr(flows) {
@@ -123,7 +137,7 @@ export function xirr(flows) {
 }
 
 export function summarize(chit) {
-  const rs = rows(chit);
+  const rs = trackedRows(chit);
   const flows = [];
   let totalPaid = 0;
   let totalPrize = 0;
@@ -152,8 +166,8 @@ export function summarize(chit) {
     nextDue: next ? { month: next.n, date: next.due, amount: next.expected } : null,
     overdue: !!next && next.due < todayISO(),
     // First auction month with no bid recorded = the one to decide on.
-    auctionMonth: auctionMonths(chit).find((n) => bidOf(chit, n) == null) ?? null,
-    irr: xirr(flows),
+    auctionMonth: auctionMonths(chit).find((n) => n >= trackFromOf(chit) && bidOf(chit, n) == null) ?? null,
+    irr: trackFromOf(chit) > 1 ? null : xirr(flows),   // without the early payments the return would be nonsense
   };
 }
 
@@ -174,7 +188,7 @@ export function portfolio(chits) {
 export function requiredByMonth(chits) {
   const byMonth = new Map();
   for (const chit of chits) {
-    for (const row of rows(chit)) {
+    for (const row of trackedRows(chit)) {
       const key = row.due.slice(0, 7);
       byMonth.set(key, (byMonth.get(key) ?? 0) + (row.paid ? row.paidAmount : row.expected));
     }
@@ -190,7 +204,7 @@ export function requiredByMonth(chits) {
 export function monthPlan(chits) {
   const byMonth = new Map();
   for (const chit of chits) {
-    for (const row of rows(chit)) {
+    for (const row of trackedRows(chit)) {
       const key = row.due.slice(0, 7);
       if (!byMonth.has(key)) byMonth.set(key, []);
       byMonth.get(key).push({ chit, row });

@@ -1,12 +1,12 @@
 import { h, money, pct, fmtDate, toast, openForm, confirmDialog, stat } from './dom.js';
-import { summarize, portfolio, rows, entryOf, installmentOf, todayISO, frequencyOf, frequencyText, dueDate, scheduledDate, paidDividend } from './calc.js';
+import { summarize, portfolio, rows, entryOf, installmentOf, todayISO, frequencyOf, frequencyText, dueDate, scheduledDate, paidDividend, trackFromOf, currentAuctionOf } from './calc.js';
 import { load, save, newId } from './store.js';
 import { decisionCard } from './decision-view.js';
 import { settingsView } from './settings-view.js';
 import { monthsView, scrollToThisMonth } from './months-view.js';
 import { reportView } from './report-view.js';
 import { DEFAULT_PAYEE, ownerIdOf, payeeIdOf, payeeList, payeeName } from './payees.js';
-import { paymentRow } from './payment-row.js';
+import { paymentRow, earlierRow } from './payment-row.js';
 import { APP_VERSION } from './version.js';
 import { hardRefresh, watchForUpdates } from './update.js';
 
@@ -20,6 +20,27 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const FREQUENCIES = [1, 2, 3, 4, 5, 6, 12];
 
 /** Form fields for a chit. The frequency list also keeps an unusual value an older chit may already have. */
+/** "Auction 9 of 20 (5 Sep 2026)": where today falls, to help picking the auction to start tracking from. */
+function todayText(v) {
+  if (!v.startDate || !v.members || v.members < 3) return '—';
+  const chit = { members: v.members, startDate: v.startDate, frequency: v.frequency || 1, entries: {} };
+  const n = currentAuctionOf(chit);
+  return `Auction ${n} of ${v.members} (${fmtDate(dueDate(chit, n))})`;
+}
+
+/** The auction you took the chit at (a winner marked "Me"), or null. */
+const takenAtOf = (chit) => Number(Object.keys(chit.entries ?? {}).find((m) => chit.entries[m].winner === 'me')) || null;
+
+/** Marks auction k as the one you took (and clears any other), so a single form field replaces ticking every old month. */
+function setTakenAt(chit, k) {
+  for (const [m, e] of Object.entries(chit.entries)) {
+    if (e.winner !== 'me' || Number(m) === k) continue;
+    delete e.winner;
+    if (!Object.keys(e).length) delete chit.entries[m];
+  }
+  if (k != null) (chit.entries[k] ??= {}).winner = 'me';
+}
+
 const chitFields = (current, people) => {
   const options = people.map((p) => ({ value: p.id, label: p.name }));
   return [
@@ -35,6 +56,9 @@ const chitFields = (current, people) => {
       options: [...new Set([...FREQUENCIES, current])].sort((x, y) => x - y)
         .map((n) => ({ value: n, label: cap(frequencyText(n)) })),
     },
+    { key: 'trackFrom', label: 'Start tracking from auction (1 = I have all the history)', type: 'number', min: 1, step: 1 },
+    { key: 'today', label: 'Today falls on (no history? start from this one)', type: 'output', derive: todayText },
+    { key: 'takenAt', label: 'I already took this chit at auction (empty = not yet)', type: 'number', min: 2, step: 1 },
     { key: 'notes', label: 'Notes', type: 'textarea' },
   ];
 };
@@ -59,14 +83,21 @@ async function deleteChit(chit) {
 async function addOrEditChit(chit) {
   const isNew = !chit;
   const values = { ...(chit ?? { startDate: todayISO() }), frequency: chit ? frequencyOf(chit) : 1,
+    trackFrom: chit ? trackFromOf(chit) : 1, takenAt: chit ? takenAtOf(chit) : null,
     owner: chit ? ownerIdOf(chit) : DEFAULT_PAYEE, payee: chit ? payeeIdOf(chit) : DEFAULT_PAYEE };
   const res = await openForm({
     title: isNew ? 'New chit' : 'Edit chit', fields: chitFields(values.frequency, payeeList(db)), values,
     extra: isNew ? [] : [{ label: 'Delete', danger: true, run: () => deleteChit(chit) }],
   });
   if (!res) return;
-  if (isNew) db.chits.push({ id: newId(), entries: {}, ...res });
-  else Object.assign(chit, res);
+  const { trackFrom, takenAt, ...fields } = res;      // form switches that are stored in their own way
+  if (trackFrom != null && (trackFrom < 1 || trackFrom > fields.members)) return toast(`Start tracking from an auction between 1 and ${fields.members}.`);
+  if (takenAt != null && (takenAt < 2 || takenAt >= fields.members)) return toast(`You can only take the chit at an auction between 2 and ${fields.members - 1}.`);
+  const target = isNew ? { id: newId(), entries: {} } : chit;
+  delete target.trackFrom;
+  Object.assign(target, fields, trackFrom > 1 ? { trackFrom } : {});
+  setTakenAt(target, takenAt);
+  if (isNew) db.chits.push(target);
   persist();
 }
 
@@ -90,8 +121,10 @@ async function editMonth(chit, n) {
       { key: 'bid', label: 'Bid value', type: 'number', min: 0 },
       { key: 'winner', label: 'Winner', type: 'select', options: WINNERS },
     ] : []),
-    { key: 'paid', label: 'Paid', type: 'checkbox' },
-    { key: 'paidOverride', label: 'Paid amount', type: 'number', min: 0 },
+    ...(row.tracked ? [
+      { key: 'paid', label: 'Paid', type: 'checkbox' },
+      { key: 'paidOverride', label: 'Paid amount', type: 'number', min: 0 },
+    ] : []),
     ...(isAuction ? [{ key: 'dividend', label: 'Dividend', type: 'output', derive: dividendNow }] : []),
   ];
   const res = await openForm({
@@ -202,8 +235,21 @@ const monthRow = (chit, r) => paymentRow(chit, r, { onEdit: () => editMonth(chit
 
 const TABS = [['auctions', 'Auctions'], ['decide', 'Should I take it?']];
 
+/** Offered when old auctions pile up as "overdue": the history is not needed, tracking can simply start today. */
+function catchUpBanner(chit, all) {
+  const late = all.filter((r) => r.tracked && !r.paid && r.due < todayISO());
+  const k = currentAuctionOf(chit);
+  if (trackFromOf(chit) > 1 || late.length < 2 || k < 2) return null;
+  return h('div', { class: 'catch-up' },
+    h('p', {}, `${late.length} earlier auctions show as overdue. No history handy? You do not have to enter it: start tracking from the auction you are at now, and the earlier ones are left out of every total.`),
+    h('button', { class: 'btn small', onclick: () => { chit.trackFrom = k; persist(); } }, `Start tracking from auction ${k}`));
+}
+
 function chitView(chit) {
   const s = summarize(chit);
+  const all = rows(chit);
+  const earlier = all.filter((r) => !r.tracked);
+  const start = trackFromOf(chit);
   const tabs = h('div', { class: 'tabs', role: 'tablist' }, TABS.map(([id, label]) =>
     h('button', {
       role: 'tab', class: 'tab', 'aria-selected': String(chitTab === id),
@@ -217,7 +263,7 @@ function chitView(chit) {
         h('button', { class: 'btn ghost danger small', onclick: () => deleteChit(chit) }, 'Delete'))),
     h('h1', {}, chit.name),
     h('p', { class: 'chit-value' }, 'Total chit value ', h('strong', {}, money(chit.value))),
-    h('p', { class: 'sub' }, [`Owner: ${payeeName(db, ownerIdOf(chit))}`, `Payee: ${payeeName(db, payeeIdOf(chit))}`, chit.agent, `${chit.members} members`, cap(frequencyText(frequencyOf(chit))), `${money(installmentOf(chit))} per auction`].filter(Boolean).join(' · ')),
+    h('p', { class: 'sub' }, [`Owner: ${payeeName(db, ownerIdOf(chit))}`, `Payee: ${payeeName(db, payeeIdOf(chit))}`, chit.agent, `${chit.members} members`, cap(frequencyText(frequencyOf(chit))), `${money(installmentOf(chit))} per auction`, start > 1 && `Tracked from auction ${start}`].filter(Boolean).join(' · ')),
     h('div', { class: 'stats three' },
       stat('Paid', money(s.totalPaid)),
       stat('Received', money(s.totalPrize)),
@@ -228,9 +274,14 @@ function chitView(chit) {
     chitTab === 'decide'
       ? decisionCard(chit, db.chits.filter((c) => c.id !== chit.id))
       : [
+        catchUpBanner(chit, all),
         s.auctionMonth != null && h('button', { class: 'btn primary block', onclick: () => editMonth(chit, s.auctionMonth) },
           `Update auction ${s.auctionMonth} (${fmtDate(dueDate(chit, s.auctionMonth))})`),
-        h('ul', { class: 'months' }, rows(chit).map((r) => monthRow(chit, r))),
+        h('ul', { class: 'months' }, all.filter((r) => r.tracked).map((r) => monthRow(chit, r))),
+        earlier.length > 0 && h('details', { class: 'workings' },
+          h('summary', {}, `Earlier auctions, not tracked (${earlier.length})`),
+          h('p', { class: 'hint' }, 'No payments are counted for these. Tap one to type its bid or winner if you know it: it improves the take-or-wait advice.'),
+          h('ul', { class: 'months' }, earlier.map((r) => earlierRow(chit, r, () => editMonth(chit, r.n))))),
       ]);
 }
 

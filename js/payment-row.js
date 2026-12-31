@@ -12,6 +12,16 @@ function detailOf(chit, r) {
   return [`Bid ${r.bid == null ? '—' : money(r.bid)}`, winner, `Dividend ${dividend}`].filter(Boolean).join(' · ');
 }
 
+/** A line for an auction that is not tracked: just its date, bid and winner (no money). Tap to type the bid or winner. */
+export function earlierRow(chit, r, onEdit) {
+  const winner = r.n === 1 ? 'Agent' : WINNER_TEXT[r.winner];
+  return h('li', {},
+    h('button', { class: 'row-btn', onclick: onEdit },
+      h('span', { class: 'm' }, `Auction ${r.n}`),
+      h('span', { class: 'a' }, r.bid == null || r.n === 1 || r.n === chit.members ? '—' : money(r.bid)),
+      h('span', { class: 'x' }, [fmtDate(r.due), winner, 'not tracked'].filter(Boolean).join(' · '))));
+}
+
 /**
  * One tappable payment line (tap = edit the auction, right button = mark paid), used by the chit page
  * and the month-by-month page. `showChit` puts the chit name in the title.

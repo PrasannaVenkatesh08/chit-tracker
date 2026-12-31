@@ -270,3 +270,8 @@ table.nums th + th, table.nums td + td { text-align: right; white-space: nowrap;
 .acc-note { color: var(--muted); font-weight: 400; font-size: .85rem; }
 .acc-body { padding: 0 0 14px; }
 .acc-body h4 { margin: 14px 0 4px; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+
+/* a chit with a pile of old "overdue" auctions: offer to start tracking from today's auction */
+.catch-up { background: var(--warn); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 12px 0; }
+.catch-up p { margin: 0 0 10px; }
+.catch-up .btn { width: 100%; }

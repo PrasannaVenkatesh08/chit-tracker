@@ -1,7 +1,7 @@
 import { h, money, pct, fmtDate, monthName, line, table } from './dom.js';
 import { analyze, compareAuctions, burden, bidTrend, withOtherChits, burdenPeaks, RATES, DIVIDEND_SPREAD } from './decision.js';
 import { burdenChart } from './charts.js';
-import { summarize, bidOf, dueDate, requiredByMonth } from './calc.js';
+import { summarize, bidOf, dueDate, requiredByMonth, trackFromOf } from './calc.js';
 import { getTaxSlab, setTaxSlab, getTaxExtra, setTaxExtra, getInflation, setInflation } from './store.js';
 import { effectiveTaxRate, taxBreakdown, LAKH } from './tax.js';
 
@@ -63,11 +63,12 @@ function twoChoices(chit, t, bid, a) {
   const N = chit.members;
   return h('div', {},
     h('h3', {}, 'Your two choices'),
+    trackFromOf(chit) > 1 && h('p', { class: 'hint' }, `Earlier auctions are not tracked, so the totals below count from auction ${trackFromOf(chit)} on.`),
     h('div', { class: 'two' },
       h('div', { class: 'box' },
         h('h4', {}, `1. Wait till auction ${N}`),
         line('You pay in total', money(a.waitPaid)),
-        line('How', `smaller payment from auction 2 (dividend taken off)`),
+        line('How', `smaller payment from auction ${Math.max(2, trackFromOf(chit))} (dividend taken off)`),
         line(`Chit pays you at auction ${N}`, money(chit.value)),
         line('Savings you can invest', `${money(burden(a.rows, t).extraTotal)} (paying less than the taker)`),
         line('Profit', `${money(a.waitProfit)} + interest on savings`, 'total')),
@@ -143,7 +144,7 @@ function moreDetails(chit, t, bid, si, a) {
   const N = chit.members;
   const minBid = (m) => (m === null ? 'never' : m === 0 ? 'any bid' : money(m));
   const bidRows = RATES.map((rate, i) => [`${rate}%`, minBid(si.byRate[i].minBid), minBid(a.byRate[i].minBid)]);
-  const payRows = a.rows.map((r) => [
+  const payRows = a.rows.filter((r) => r.tracked).map((r) => [
     `Auction ${r.m}${r.m === t ? ' *' : ''}`, money(r.waitPay), dash(r.waitGet), money(r.takePay), dash(r.takeGet)]);
   const others = (mode) => compareAuctions(chit, a.projected, { tax: a.tax, inflation: a.inflation, mode });
   const otherSi = others('simple');
@@ -204,7 +205,9 @@ export function decisionCard(chit, otherChits = []) {
       : `You took this chit in auction ${s.takenMonth}. From then on you pay the full installment every time.`));
   }
 
-  const auctions = Array.from({ length: N - 2 }, (_, i) => i + 2);
+  const first = Math.max(2, trackFromOf(chit));                          // earlier auctions are history nobody has
+  const auctions = Array.from({ length: Math.max(0, N - first) }, (_, i) => i + first);
+  if (!auctions.length) return h('section', { class: 'panel' }, h('p', {}, 'There is no auction left to decide on.'));
   const auction = h('select', {}, auctions.map((n) =>
     h('option', { value: n, selected: n === (s.auctionMonth ?? N - 1) }, `Auction ${n} · ${fmtDate(dueDate(chit, n))}`)));
   const bid = h('input', { type: 'number', min: 0, max: chit.value, step: 'any', inputmode: 'decimal', placeholder: `e.g. ${Math.round(chit.value * 0.9)}` });
@@ -264,7 +267,7 @@ export function decisionCard(chit, otherChits = []) {
     out.replaceChildren(
       twoChoices(chit, t, b, ci), interestSection(chit, b, si), interestSection(chit, b, ci), profitHint(ci),
       moreDetails(chit, t, b, si, ci), bidTrendNote(chit, t, b, ci, opts),
-      monthlyBurden(t, ci, withOtherChits(chit, ci.rows, othersByMonth), otherChits.length > 0));
+      monthlyBurden(t, ci, withOtherChits(chit, ci.rows, othersByMonth).filter((r) => r.tracked), otherChits.length > 0));
   };
 
   auction.addEventListener('change', () => { bid.value = bidOf(chit, Number(auction.value)) ?? ''; update(); });

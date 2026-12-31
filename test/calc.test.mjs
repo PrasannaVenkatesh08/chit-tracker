@@ -756,3 +756,63 @@ test('burdenPeaks only looks from the take auction on: an earlier busy month is 
   assert.equal(peaks.take.amount, 20000);
   assert.equal(peaks.take.month, '2025-05');                                                    // first auction from t on
 });
+
+// ---- chits without history: tracking starts at a later auction ----
+const { trackFromOf, currentAuctionOf, summarize: summarizeChit, monthPlan: plan } = await import('../js/calc.js');
+const { periodReport } = await import('../js/report.js');
+const noHistory = (extra = {}) => ({ value: 200000, members: 10, startDate: '2025-01-05', frequency: 1, trackFrom: 6, entries: {}, ...extra });
+
+test('trackFromOf: 1 by default, a whole number, never outside 1..members', () => {
+  assert.equal(trackFromOf({ members: 10 }), 1);
+  assert.equal(trackFromOf({ members: 10, trackFrom: '6' }), 6);
+  assert.equal(trackFromOf({ members: 10, trackFrom: 0 }), 1);
+  assert.equal(trackFromOf({ members: 10, trackFrom: 99 }), 10);
+  assert.equal(trackFromOf({ members: 10, trackFrom: 'abc' }), 1);
+});
+
+test('currentAuctionOf: the first auction due today or later', () => {
+  const c = noHistory();
+  assert.equal(currentAuctionOf(c, '2025-03-20'), 4);        // auction 3 was 5 March, auction 4 is 5 April
+  assert.equal(currentAuctionOf(c, '2025-03-05'), 3);        // due today still counts
+  assert.equal(currentAuctionOf(c, '2024-12-01'), 1);
+  assert.equal(currentAuctionOf(c, '2031-01-01'), 10);       // everything is past: the last auction
+});
+
+test('earlier auctions are not tracked: no payments, no overdue pile, no XIRR', () => {
+  const c = noHistory({ entries: { 6: { paid: true } } });
+  const s = summarizeChit(c);
+  assert.equal(s.totalPaid, 20000);                          // only auction 6, not 1..5
+  assert.equal(s.paidCount, 1);
+  assert.equal(s.nextDue.month, 7);                          // auctions 1..5 are not "next due"
+  assert.equal(s.remainingExpected, 4 * 20000);              // auctions 7..10
+  assert.equal(s.irr, null);
+  assert.equal(rows(c)[0].tracked, false);
+  assert.equal(rows(c)[5].tracked, true);
+});
+
+test('the auction to decide on is the first one without a bid from the tracking start on', () => {
+  const entries = { 2: { bid: 180000, winner: 'other' }, 3: { bid: 182000, winner: 'other' } };
+  assert.equal(summarizeChit(noHistory({ entries, trackFrom: undefined })).auctionMonth, 4);
+  assert.equal(summarizeChit(noHistory({ entries })).auctionMonth, 6);
+});
+
+test('month plan, per-month totals and period reports skip the earlier auctions', () => {
+  const c = noHistory();
+  assert.equal(requiredByMonth([c]).get('2025-01'), undefined);
+  assert.equal(requiredByMonth([c]).get('2025-06'), 20000);
+  assert.equal(plan([c])[0].key, '2025-06');
+  const all = periodReport([c], { from: '2025-01-01', to: '2025-12-31' });
+  assert.equal(all.toPay + all.paid, 5 * 20000);             // auctions 6..10
+  const full = periodReport([noHistory({ trackFrom: undefined })], { from: '2025-01-01', to: '2025-12-31' });
+  assert.equal(full.toPay + full.paid, 10 * 20000);
+});
+
+test('take vs wait with no history: only the auctions from the tracking start carry money', () => {
+  const c = noHistory();
+  const { rows: sched } = schedule(c, 6, 170000);
+  assert.deepEqual(sched.slice(0, 5).map((r) => [r.tracked, r.waitPay, r.takePay]), Array(5).fill([false, 0, 0]));
+  const a = analyze(c, 6, 170000);
+  assert.equal(a.waitPaid, 4 * 12500 + 20000);               // dividend (2L - 1.7L) / 4 = 7,500 in auctions 6..9, full installment in the last
+  assert.equal(a.takePaid, 5 * 20000);                       // full installment from auction 6 on
+  assert.equal(compareAuctions(c, () => 2500).map((r) => r.t)[0], 6);   // earlier auctions are not offered
+});

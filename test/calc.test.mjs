@@ -428,3 +428,55 @@ test('tax extras are remembered, with safe defaults', () => {
   memory.set('chit-tracker.taxExtra', 'not json');
   assert.deepEqual(accounts.getTaxExtra(), { income: null, cess: 4 });
 });
+
+// ---- inflation: every amount counted in today's rupees ----
+const inflChit = () => fifty({});
+
+test('inflation: profits are discounted by when each amount is paid or received', () => {
+  const c = inflChit();
+  const { rows: sched } = schedule(c, 3, 380000);
+  const todays = (key) => sched.reduce((sum, r) => sum + r[key] / 1.06 ** (r.m / 12), 0);   // paid at auction m = m months from now
+  const a = analyze(c, 3, 380000, { inflation: 0.06 });
+  const r8 = a.byRate.find((x) => x.rate === 8);
+  near(r8.waitProfit, 500000 / 1.06 ** (10 / 12) - todays('waitPay'), 1e-6);
+  near(r8.takeProfit, r8.bidFv / 1.06 ** (10 / 12) - todays('takePay'), 1e-6);
+  // plain profit minus what inflation takes off = the inflation-adjusted profit
+  near(r8.takeProfit, r8.bidFv - r8.taxDue - a.takePaid - r8.takeInflation, 1e-6);
+  near(r8.waitProfit, 500000 - a.waitPaid - r8.waitInflation, 1e-6);
+  assert.equal(a.inflation, 0.06);
+});
+
+test('inflation off (0 or missing) changes nothing', () => {
+  const c = inflChit();
+  const plain = analyze(c, 3, 380000, { tax: 0.3 });
+  const zero = analyze(c, 3, 380000, { tax: 0.3, inflation: 0 });
+  assert.deepEqual(zero.byRate.map((r) => [r.takeProfit, r.waitProfit]), plain.byRate.map((r) => [r.takeProfit, r.waitProfit]));
+  assert.equal(plain.byRate[0].takeInflation, 0);
+  assert.equal(plain.byRate[0].waitInflation, 0);
+});
+
+test('inflation: break-even rate and bid still tie the two paths exactly', () => {
+  const c = inflChit();
+  for (const mode of ['simple', 'compound']) {
+    const opts = { inflation: 0.06, tax: 0.3, mode };
+    const rate = breakEvenRate(c, 3, 380000, opts);
+    near(takeVsWait(c, 3, 380000, rate, opts), 0, 1e-4);
+    const bid = breakEvenBid(c, 3, 0.1, opts);
+    near(takeVsWait(c, 3, bid, 0.1, opts), 0, 1e-3);
+  }
+});
+
+test('inflation: real return of waiting is the Fisher rate', () => {
+  const a = analyze(inflChit(), 3, 380000, { inflation: 0.06 });
+  near(a.waitRealReturn, (1 + a.waitReturn) / 1.06 - 1, 1e-12);
+  assert.equal(analyze(inflChit(), 3, 380000).waitRealReturn, analyze(inflChit(), 3, 380000).waitReturn);
+});
+
+test('inflation switch is remembered, with defaults', () => {
+  memory.clear();
+  assert.deepEqual(accounts.getInflation(), { on: false, rate: 6 });
+  accounts.setInflation({ on: true, rate: 7.5 });
+  assert.deepEqual(accounts.getInflation(), { on: true, rate: 7.5 });
+  memory.set('chit-tracker.inflation', '{{bad');
+  assert.deepEqual(accounts.getInflation(), { on: false, rate: 6 });
+});

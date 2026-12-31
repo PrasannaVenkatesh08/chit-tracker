@@ -95,6 +95,13 @@ In **Should I take it?** tick **Include income tax**. Boxes: **Tax slab**, **Ann
 10% (50 lakh+), 15% (1 crore+), 25% (2 crore+, the new-regime cap). Leave income empty for no surcharge;
 set cess to 0 to leave it out. Marginal relief is not modelled.
 
+### Inflation
+
+In **Should I take it?** tick **Include inflation** and type the yearly rate (6 by default). Every amount is then
+counted in today's rupees: a payment or payout that comes later is divided by `(1 + inflation) ^ years`. Each result
+shows what inflation took off (`− ₹X inflation`), the headings say `(after 6% inflation)`, and **More details** shows
+what waiting earns after inflation. Off or 0 gives the plain numbers.
+
 ### Month by month
 
 **Month by month** (side menu) groups every chit by calendar month: which chits fall due, how much each month needs

@@ -1,7 +1,7 @@
 import { h, money, pct, fmtDate } from './dom.js';
 import { analyze, compareAuctions, RATES } from './decision.js';
 import { summarize, bidOf, dueDate } from './calc.js';
-import { getTaxSlab, setTaxSlab, getTaxExtra, setTaxExtra } from './store.js';
+import { getTaxSlab, setTaxSlab, getTaxExtra, setTaxExtra, getInflation, setInflation } from './store.js';
 import { effectiveTaxRate, surchargeRate, LAKH } from './tax.js';
 
 export const TAX_SLABS = [5, 10, 15, 20, 30];
@@ -74,11 +74,13 @@ function rateCard(chit, bid, a, r) {
     h('div', { class: 'rate-head' },
       h('span', {}, `If you earn ${r.rate}% a year`),
       h('span', { class: `badge ${r.take ? 'good' : 'bad'}` }, `${r.take ? 'Take' : 'Wait'} wins by ${money(gap)}`)),
-    result('Take now', r.takeProfit, `${money(bid)} + ${money(r.interest)} interest − ${money(a.takePaid)} paid${taxPart}`),
-    result('Wait', r.waitProfit, `${money(chit.value)} back − ${money(a.waitPaid)} paid`));
+    result('Take now', r.takeProfit, `${money(bid)} + ${money(r.interest)} interest − ${money(a.takePaid)} paid${taxPart}${inflationPart(a, r.takeInflation)}`),
+    result('Wait', r.waitProfit, `${money(chit.value)} back − ${money(a.waitPaid)} paid${inflationPart(a, r.waitInflation)}`));
 }
 
 const signed = (n) => (n < 0 ? `−${money(-n)}` : money(n));
+// "− ₹X inflation" (or "+ ₹X" when inflation works in your favour). Empty when inflation is off.
+const inflationPart = (a, amount) => (a.inflation > 0 ? ` ${amount < 0 ? '+' : '−'} ${money(Math.abs(amount))} inflation` : '');
 
 const MODE_TITLE = { simple: 'Simple interest (SI)', compound: 'Compound interest (CI)' };
 
@@ -88,7 +90,8 @@ function interestSection(chit, bid, a) {
   const how = a.mode === 'simple'
     ? `Interest = ${money(bid)} × rate × ${years} years: the same amount every year.`
     : 'Interest is added every year, so later years earn interest on interest.';
-  const taxNote = a.tax > 0 ? ` (after ${percentText(a.tax)} tax on interest)` : '';
+  const after = [a.tax > 0 && `${percentText(a.tax)} tax on interest`, a.inflation > 0 && `${percentText(a.inflation)} inflation`].filter(Boolean);
+  const taxNote = after.length ? ` (after ${after.join(' and ')})` : '';
   return h('section', { class: 'interest' },
     h('h3', {}, `${MODE_TITLE[a.mode]}${taxNote}`),
     h('p', { class: 'hint' }, `Final profit if you invest the ${money(bid)} for ${a.months} months. ${how}`),
@@ -97,7 +100,7 @@ function interestSection(chit, bid, a) {
 }
 
 const profitHint = (a) => h('p', { class: 'hint' },
-  `Final profit = money you get back − money you pay in total.${a.tax > 0 ? ' Tax is taken off the interest your invested money earns, at your tax rate; waiting has no interest, so no tax.' : ''} The better choice is the one with the bigger profit.`);
+  `Final profit = money you get back − money you pay in total.${a.tax > 0 ? ' Tax is taken off the interest your invested money earns, at your tax rate; waiting has no interest, so no tax.' : ''}${a.inflation > 0 ? ' Inflation: every amount is counted in today\'s rupees, so money paid or received later counts for less.' : ''} The better choice is the one with the bigger profit.`);
 
 /** Everything else, tucked away. */
 function moreDetails(chit, t, bid, si, a) {
@@ -106,7 +109,7 @@ function moreDetails(chit, t, bid, si, a) {
   const bidRows = RATES.map((rate, i) => [`${rate}%`, minBid(si.byRate[i].minBid), minBid(a.byRate[i].minBid)]);
   const payRows = a.rows.map((r) => [
     `Auction ${r.m}${r.m === t ? ' *' : ''}`, money(r.waitPay), dash(r.waitGet), money(r.takePay), dash(r.takeGet)]);
-  const others = (mode) => compareAuctions(chit, a.assumedDividend, { tax: a.tax, mode });
+  const others = (mode) => compareAuctions(chit, a.assumedDividend, { tax: a.tax, inflation: a.inflation, mode });
   const otherSi = others('simple');
   const otherRows = others('compound').map((r, i) => [
     `Auction ${r.t}${r.recorded ? ' (real)' : ''}`, money(r.bid), pct(otherSi[i].needs), pct(r.needs)]);
@@ -120,6 +123,7 @@ function moreDetails(chit, t, bid, si, a) {
     h('p', { class: 'hint' }, `A dividend is not received in hand: from auction 2 you just pay ${money(a.assumedDividend)} less than the full installment (up to auction ${N - 1}). After you take the chit you pay the full installment. * = the auction you take.`),
     h('h3', {}, 'Yearly numbers'),
     line('Waiting earns you', `${pct(a.waitReturn)} a year`, 'good'),
+    a.inflation > 0 && line('After inflation', `${pct(a.waitRealReturn)} a year`, 'good'),
     line('Taking early needs, simple interest', `${pct(si.breakEvenRate)} a year`, 'bad'),
     line('Taking early needs, compound interest', `${pct(a.breakEvenRate)} a year`, 'bad'),
     h('h3', {}, 'What if you take at a different auction?'),
@@ -165,6 +169,11 @@ export function decisionCard(chit) {
     const { income: inc } = taxParts();
     taxRate.value = `Surcharge ${Math.round(surchargeRate(inc) * 100)}% · ${percentText(effectiveTaxRate(taxParts()))}`;
   };
+  const infl = getInflation();
+  const inflOn = h('input', { type: 'checkbox', checked: infl.on });
+  const inflRate = h('input', { type: 'number', min: 0, max: 50, step: 'any', inputmode: 'decimal', value: infl.rate });
+  const inflBox = h('label', { class: 'field', hidden: !infl.on }, 'Inflation (% a year)', inflRate);
+  const inflationFraction = () => (inflOn.checked && inflRate.value !== '' ? Math.max(0, Number(inflRate.value)) / 100 : 0);
   const saved = remembered.get(chit.id);
   if (saved) { auction.value = saved.auction; later.value = saved.later; }
 
@@ -176,7 +185,7 @@ export function decisionCard(chit) {
       out.replaceChildren(h('p', { class: 'hint' }, 'Type the lowest bid of this auction to see the answer.'));
       return;
     }
-    const opts = { tax: taxFraction(), ...(later.value.trim() === '' ? {} : { futureDividend: Number(later.value) }) };
+    const opts = { tax: taxFraction(), inflation: inflationFraction(), ...(later.value.trim() === '' ? {} : { futureDividend: Number(later.value) }) };
     const si = analyze(chit, t, b, { ...opts, mode: 'simple' });
     const ci = analyze(chit, t, b, { ...opts, mode: 'compound' });
     out.replaceChildren(twoChoices(chit, t, b, ci), interestSection(chit, b, si), interestSection(chit, b, ci), profitHint(ci), moreDetails(chit, t, b, si, ci));
@@ -193,6 +202,13 @@ export function decisionCard(chit) {
   };
   [taxOn, slab].forEach((el) => el.addEventListener('change', saveTax));
   [income, cess].forEach((el) => el.addEventListener('input', saveTax));
+  const saveInflation = () => {
+    inflBox.hidden = !inflOn.checked;
+    setInflation({ on: inflOn.checked, rate: inflRate.value === '' ? 0 : Number(inflRate.value) });
+    update();
+  };
+  inflOn.addEventListener('change', saveInflation);
+  inflRate.addEventListener('input', saveInflation);
   showTaxRate();
   bid.value = saved?.bid ?? bidOf(chit, Number(auction.value)) ?? '';
   update();
@@ -203,6 +219,8 @@ export function decisionCard(chit) {
       h('label', { class: 'field' }, 'Lowest bid in that auction (₹)', bid),
       h('label', { class: 'field check' }, taxOn, 'Include income tax'),
       taxBox,
+      h('label', { class: 'field check' }, inflOn, 'Include inflation'),
+      inflBox,
       h('details', { class: 'adv' },
         h('summary', {}, 'Change assumptions'),
         h('label', { class: 'field' }, 'Dividend per person in other auctions (₹)', later),

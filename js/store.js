@@ -75,6 +75,19 @@ export const getTaxSlab = () => {
 };
 export const setTaxSlab = (slab) => (slab ? localStorage.setItem(TAX_KEY, String(slab)) : localStorage.removeItem(TAX_KEY));
 
+// Inflation switch and yearly rate (percent) for the "Should I take it?" screen.
+const INFLATION_KEY = 'chit-tracker.inflation';
+export const DEFAULT_INFLATION = 6;
+export function getInflation() {
+  try {
+    const x = JSON.parse(localStorage.getItem(INFLATION_KEY)) ?? {};
+    return { on: x.on === true, rate: typeof x.rate === 'number' && x.rate >= 0 ? x.rate : DEFAULT_INFLATION };
+  } catch {
+    return { on: false, rate: DEFAULT_INFLATION };
+  }
+}
+export const setInflation = ({ on, rate }) => localStorage.setItem(INFLATION_KEY, JSON.stringify({ on, rate }));
+
 // Yearly income in rupees (null = not given) and cess percent, for the surcharge and cess on top of the slab.
 const TAX_EXTRA_KEY = 'chit-tracker.taxExtra';
 export function getTaxExtra() {

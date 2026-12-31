@@ -97,6 +97,11 @@ export function openForm({ title, message, fields, values = {}, saveLabel = 'Sav
     dlg.append(form);
     document.body.append(dlg);
     dlg.showModal();
+    if (!focusFirst) {                       // some browsers ignore autofocus in a dialog and focus the first field (opens the date picker)
+      dlg.tabIndex = -1;
+      document.activeElement?.blur?.();
+      dlg.focus({ preventScroll: true });
+    }
   });
 }
 

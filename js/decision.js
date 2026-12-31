@@ -19,6 +19,8 @@
 //   'simple'   : bid x rate x years        (the same interest every year)
 //   'compound' : bid x ((1 + rate)^years - 1)   (interest earns interest; the default)
 // Time is counted in real months: the gap between auctions is `frequency` months (e.g. every 4 months).
+// Inflation (opts.inflation, 0.06 = 6% a year, optional): every amount is counted in today's rupees, i.e. divided by
+// (1 + inflation) ^ years until it is paid or received. Off (0) = the plain numbers above.
 import { bidOf, installmentOf, frequencyOf, paidDividend } from './calc.js';
 
 export const RATES = [5, 8, 10, 12, 15, 18];
@@ -59,7 +61,13 @@ export function schedule(chit, t, bid, opts = {}) {
 const net = (r, path) => r[`${path}Get`] - r[`${path}Pay`];
 const total = (rows, key) => rows.reduce((s, r) => s + r[key], 0);
 const yearsLeft = (chit, t) => ((chit.members - t) * frequencyOf(chit)) / 12;
+// How much prices have grown by auction m (1 when inflation is off), and rupees paid at each auction in today's money.
+const priceFactor = (chit, inflation, m) => (1 + inflation) ** ((m * frequencyOf(chit)) / 12);
+const todaysMoney = (chit, inflation, rows, key) => rows.reduce((s, r) => s + r[key] / priceFactor(chit, inflation, r.m), 0);
 const grow = (money, annual, years, mode) => (mode === 'simple' ? money * (1 + annual * years) : money * (1 + annual) ** years);
+
+/** Yearly rate after inflation (Fisher): (1 + nominal) / (1 + inflation) - 1. null stays null. */
+const realRate = (nominal, inflation) => (nominal == null ? null : (1 + nominal) / (1 + inflation) - 1);
 
 /** Yearly rate that makes the flows sum to zero (bisection). Flows carry elapsed months `m`. null when there is no single root. */
 function annualRate(flows) {
@@ -76,23 +84,29 @@ function annualRate(flows) {
   return (lo + hi) / 2;
 }
 
-/** Both paths' final profit if the taken money is invested at `annual` (0.08 = 8%) and interest is taxed at `tax` (0.3 = 30%). */
-function outcome(chit, rows, t, bid, annual, tax = 0, mode = 'compound') {
+/**
+ * Both paths' final profit if the taken money is invested at `annual` (0.08 = 8%). opts: { tax (0.3 = 30% on the
+ * interest), mode, inflation }. takeInflation / waitInflation = what inflation takes off each profit (negative = adds).
+ */
+function outcome(chit, rows, t, bid, annual, { tax = 0, mode = 'compound', inflation = 0 } = {}) {
   const bidFv = grow(bid, annual, yearsLeft(chit, t), mode);
   const interest = bidFv - bid;
   const taxDue = Math.max(0, interest) * tax;
   const takePaid = total(rows, 'takePay');
   const waitPaid = total(rows, 'waitPay');
+  const end = priceFactor(chit, inflation, chit.members);
+  const takeProfit = (bidFv - taxDue) / end - todaysMoney(chit, inflation, rows, 'takePay');
+  const waitProfit = chit.value / end - todaysMoney(chit, inflation, rows, 'waitPay');
   return {
-    bidFv, interest, taxDue,
-    takeProfit: bidFv - taxDue - takePaid,
-    waitProfit: chit.value - waitPaid,
+    bidFv, interest, taxDue, takeProfit, waitProfit,
+    takeInflation: bidFv - taxDue - takePaid - takeProfit,
+    waitInflation: chit.value - waitPaid - waitProfit,
   };
 }
 
 /** Take-path final profit minus wait-path final profit (positive = taking wins). */
 export function takeVsWait(chit, t, bid, annual, opts = {}) {
-  const o = outcome(chit, schedule(chit, t, bid, opts).rows, t, bid, annual, opts.tax, opts.mode);
+  const o = outcome(chit, schedule(chit, t, bid, opts).rows, t, bid, annual, opts);
   return o.takeProfit - o.waitProfit;
 }
 
@@ -101,7 +115,10 @@ export function breakEvenRate(chit, t, bid, opts = {}) {
   if (!(bid > 0)) return null;
   const { rows } = schedule(chit, t, bid, opts);
   const tax = opts.tax ?? 0;
-  const needed = (chit.value - total(rows, 'waitPay') + total(rows, 'takePay')) / bid; // growth factor before tax
+  const infl = opts.inflation ?? 0;
+  const end = priceFactor(chit, infl, chit.members);
+  const gap = todaysMoney(chit, infl, rows, 'waitPay') - todaysMoney(chit, infl, rows, 'takePay');
+  const needed = (chit.value - gap * end) / bid;                                         // growth factor before tax
   const growth = (needed - tax) / (1 - tax);                                              // after tax is taken off the interest
   if (growth <= 1) return 0;
   const years = yearsLeft(chit, t);
@@ -123,22 +140,23 @@ export function breakEvenBid(chit, t, annual, opts = {}) {
   return hi;
 }
 
-/** Everything the card shows for one auction and bid. opts: { futureDividend, tax, mode: 'simple' | 'compound' } */
+/** Everything the card shows for one auction and bid. opts: { futureDividend, tax, inflation, mode: 'simple' | 'compound' } */
 export function analyze(chit, t, bid, opts = {}) {
   const { members: N, value: V } = chit;
   const { rows, plan } = schedule(chit, t, bid, opts);
   const waitFlows = rows.map((r) => ({ m: r.m * frequencyOf(chit), amount: net(r, 'wait') }));
   const byRate = RATES.map((rate) => {
-    const o = outcome(chit, rows, t, bid, rate / 100, opts.tax, opts.mode);
+    const o = outcome(chit, rows, t, bid, rate / 100, opts);
     return { rate, ...o, take: o.takeProfit >= o.waitProfit, minBid: breakEvenBid(chit, t, rate / 100, opts) };
   });
   const waitPaid = total(rows, 'waitPay');
   return {
     rows, byRate,
-    auctionsLeft: N - t, gapMonths: frequencyOf(chit), months: (N - t) * frequencyOf(chit), tax: opts.tax ?? 0, mode: opts.mode ?? 'compound',
+    auctionsLeft: N - t, gapMonths: frequencyOf(chit), months: (N - t) * frequencyOf(chit), tax: opts.tax ?? 0, inflation: opts.inflation ?? 0, mode: opts.mode ?? 'compound',
     dividend: plan.own, assumedDividend: plan.assumed,
     assumedSource: opts.futureDividend != null ? 'your estimate' : 'same as this auction',
     waitPaid, waitGot: V, waitProfit: V - waitPaid, waitReturn: annualRate(waitFlows),
+    waitRealReturn: realRate(annualRate(waitFlows), opts.inflation ?? 0),
     takePaid: total(rows, 'takePay'), takeGot: bid,
     breakEvenRate: breakEvenRate(chit, t, bid, opts),
   };

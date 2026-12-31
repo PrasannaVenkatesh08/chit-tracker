@@ -171,6 +171,21 @@ export function breakEvenRate(chit, t, bid, opts = {}) {
   return hi;
 }
 
+/** How far the dividends of later auctions may stray from the assumed one in the best / worst case (0.25 = 25%). */
+export const DIVIDEND_SPREAD = 0.25;
+
+/**
+ * The break-even return if the dividends of the not-yet-recorded auctions turn out lower (`low`) or higher (`high`)
+ * than assumed. Lower later dividends make taking cheaper (you give up less each month), so `low` is the best case for
+ * taking. Dividends before the auction you take do not change the cash flows (both paths pay the same there); they only
+ * matter through the average that is assumed for the later ones.
+ */
+export function breakEvenRange(chit, t, bid, opts = {}) {
+  const assumed = dividendPlan(chit, t, bid, opts.futureDividend ?? null).assumed;
+  const at = (factor) => breakEvenRate(chit, t, bid, { ...opts, futureDividend: assumed * factor });
+  return { low: at(1 - DIVIDEND_SPREAD), high: at(1 + DIVIDEND_SPREAD) };
+}
+
 /** Lowest bid at auction t for which taking beats waiting at investment rate `annual`; null = never. */
 export function breakEvenBid(chit, t, annual, opts = {}) {
   const wins = (bid) => takeVsWait(chit, t, bid, annual, opts) >= 0;
@@ -196,6 +211,7 @@ export function analyze(chit, t, bid, opts = {}) {
     return { rate, ...o, take: o.takeProfit >= o.waitProfit, minBid: breakEvenBid(chit, t, rate / 100, opts) };
   });
   const waitPaid = total(rows, 'waitPay');
+  const range = breakEvenRange(chit, t, bid, opts);
   return {
     rows, byRate,
     auctionsLeft: N - t, gapMonths: frequencyOf(chit), months: (N - t) * frequencyOf(chit), tax: opts.tax ?? 0, inflation: opts.inflation ?? 0, mode: opts.mode ?? 'compound',
@@ -204,7 +220,7 @@ export function analyze(chit, t, bid, opts = {}) {
     waitPaid, waitGot: V, waitProfit: V - waitPaid, waitReturn: annualRate(waitFlows),
     waitRealReturn: realRate(annualRate(waitFlows), opts.inflation ?? 0),
     takePaid: total(rows, 'takePay'), takeGot: bid,
-    breakEvenRate: breakEvenRate(chit, t, bid, opts),
+    breakEvenRate: breakEvenRate(chit, t, bid, opts), breakEvenLow: range.low, breakEvenHigh: range.high,
   };
 }
 

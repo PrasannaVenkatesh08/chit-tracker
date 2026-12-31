@@ -1,5 +1,5 @@
 import { h, money, pct, fmtDate, line, table } from './dom.js';
-import { analyze, compareAuctions, burden, RATES } from './decision.js';
+import { analyze, compareAuctions, burden, RATES, DIVIDEND_SPREAD } from './decision.js';
 import { burdenChart } from './charts.js';
 import { summarize, bidOf, dueDate } from './calc.js';
 import { getTaxSlab, setTaxSlab, getTaxExtra, setTaxExtra, getInflation, setInflation } from './store.js';
@@ -11,6 +11,13 @@ const percentText = (fraction) => `${Number((fraction * 100).toFixed(2))}%`;
 const dash = (n) => (n ? money(n) : '-');
 
 const monthsText = (n) => `${n} month${n === 1 ? '' : 's'} (${(n / 12).toFixed(2)} year)`;
+
+/** The break-even if later dividends are lower or higher than assumed. Nothing when every later dividend is already known. */
+function rangeNote(a) {
+  const [low, high] = [a.breakEvenLow, a.breakEvenHigh];
+  if (low == null || high == null || high - low < 0.0005 || low > 10) return null;   // nothing to say if there is no spread, or both ends are off the chart (>1000%)
+  return `If the dividends of later auctions turn out ${Math.round(DIVIDEND_SPREAD * 100)}% lower or higher than assumed, this moves between ${pct(low)} and ${pct(high)}.`;
+}
 
 /** Step 1: the answer in two short lines. */
 function answer(a) {
@@ -29,7 +36,7 @@ function answer(a) {
     second_line = 'Below that, waiting is better.';
   }
   return h('div', { class: `verdict ${winning.length ? 'yes' : 'no'}` },
-    h('strong', {}, word), h('span', {}, first_line), h('span', {}, second_line));
+    h('strong', {}, word), h('span', {}, first_line), h('span', {}, second_line), h('small', {}, rangeNote(a)));
 }
 
 /** Step 2: the two choices, before any interest. */

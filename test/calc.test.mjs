@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rows, summarize, takenMonth, dueDate, scheduledDate, paidDividend, monthPlan } from '../js/calc.js';
 import { looksLikeClientId } from '../js/drive.js';
-import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait, burden } from '../js/decision.js';
+import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait, burden, breakEvenRange, DIVIDEND_SPREAD } from '../js/decision.js';
 
 // The worked example: 2L chit, 10 members, 20K installment.
 // The referee for break-even tests, written straight from the definition and sharing no code with the app's maths:
 // put every rupee of each path on its real date, grow it to the last auction at the same yearly return, and find
 // the return at which both paths end with the same wealth. (No tax, no inflation.)
-function refereeBreakEven(c, t, bid, mode = 'compound') {
-  const { rows } = schedule(c, t, bid);
+function refereeBreakEven(c, t, bid, mode = 'compound', opts = {}) {
+  const { rows } = schedule(c, t, bid, opts);
   const f = c.frequency || 1;
   const growth = (rate, years) => (mode === 'simple' ? 1 + rate * years : (1 + rate) ** years);
   const lead = (rate) => rows.reduce((sum, r) => {
@@ -587,4 +587,41 @@ test('burden: dividends that change from auction to auction give a range for wai
   assert.ok(b.waitMax < 20000 && b.waitMax > b.waitMin);
   assert.equal(b.extraMax, 6000);
   assert.ok(b.extraAvg < b.extraMax && b.extraAvg > 2500 * 0.99);
+});
+
+// ---- best / worst case: later dividends 25% lower or higher ----
+test('break-even range: lower later dividends are the best case for taking, higher the worst, and the middle sits between', () => {
+  const c = chit();
+  const mid = breakEvenRate(c, 2, 180000);
+  const { low, high } = breakEvenRange(c, 2, 180000);
+  assert.equal(DIVIDEND_SPREAD, 0.25);
+  assert.ok(low < mid && mid < high, `${low} < ${mid} < ${high}`);
+  // the tested bid gives a 2,500 dividend; the later auctions are assumed 25% lower / higher: 1,875 and 3,125
+  near(low, refereeBreakEven(c, 2, 180000, 'compound', { futureDividend: 1875 }), 1e-9);
+  near(high, refereeBreakEven(c, 2, 180000, 'compound', { futureDividend: 3125 }), 1e-9);
+  const a = analyze(c, 2, 180000);
+  assert.equal(a.breakEvenLow, low);
+  assert.equal(a.breakEvenHigh, high);
+});
+
+test('break-even range is built around your own estimate when you type one', () => {
+  const { low, high } = breakEvenRange(chit(), 2, 180000, { futureDividend: 4000 });
+  near(low, refereeBreakEven(chit(), 2, 180000, 'compound', { futureDividend: 3000 }), 1e-9);
+  near(high, refereeBreakEven(chit(), 2, 180000, 'compound', { futureDividend: 5000 }), 1e-9);
+});
+
+test('break-even range collapses when every later auction is already recorded', () => {
+  const entries = {};
+  for (let m = 3; m <= 9; m++) entries[m] = { bid: 185000, winner: 'other' };
+  const { low, high } = breakEvenRange(chit(entries), 2, 180000);
+  near(low, high, 1e-9);
+});
+
+test('break-even range: with the later dividend fixed, dividends before the auction you take change nothing', () => {
+  // both paths pay the same before the take auction. (They only matter through the average assumed for later auctions.)
+  const withEarly = chit({ 2: { bid: 150000, winner: 'other' }, 3: { bid: 160000, winner: 'other' } });
+  const a = breakEvenRange(chit(), 4, 175000, { futureDividend: 3000 });
+  const b = breakEvenRange(withEarly, 4, 175000, { futureDividend: 3000 });
+  near(a.low, b.low, 1e-9);
+  near(a.high, b.high, 1e-9);
 });

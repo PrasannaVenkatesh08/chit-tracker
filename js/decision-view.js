@@ -260,7 +260,10 @@ export function decisionCard(chit, otherChits = []) {
     const opts = { tax: taxFraction(), inflation: inflationFraction(), trend: trendOn.checked, ...(later.value.trim() === '' ? {} : { futureDividend: Number(later.value) }) };
     const si = analyze(chit, t, b, { ...opts, mode: 'simple' });
     const ci = analyze(chit, t, b, { ...opts, mode: 'compound' });
-    out.replaceChildren(twoChoices(chit, t, b, ci), monthlyBurden(t, ci, withOtherChits(chit, ci.rows, othersByMonth), otherChits.length > 0), interestSection(chit, b, si), interestSection(chit, b, ci), profitHint(ci), moreDetails(chit, t, b, si, ci), bidTrendNote(chit, t, b, ci, opts));
+    out.replaceChildren(
+      twoChoices(chit, t, b, ci), interestSection(chit, b, si), interestSection(chit, b, ci), profitHint(ci),
+      moreDetails(chit, t, b, si, ci), bidTrendNote(chit, t, b, ci, opts),
+      monthlyBurden(t, ci, withOtherChits(chit, ci.rows, othersByMonth), otherChits.length > 0));
   };
 
   auction.addEventListener('change', () => { bid.value = bidOf(chit, Number(auction.value)) ?? ''; update(); });

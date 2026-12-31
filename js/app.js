@@ -87,7 +87,7 @@ async function editMonth(chit, n) {
     ...(isAuction ? [{ key: 'dividend', label: 'Dividend', type: 'output', derive: dividendNow }] : []),
   ];
   const res = await openForm({
-    title: `Auction ${n} · ${fmtDate(row.due)}`, fields,
+    title: `Auction ${n} · ${fmtDate(row.due)}`, fields, focusFirst: false,
     values: { ...e, winner: e.winner ?? 'other', moveLater: true },
     extra: [{ label: 'Clear', run: () => { delete chit.entries[n]; persist(); } }],
   });

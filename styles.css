@@ -214,3 +214,4 @@ table.dense th, table.dense td { padding: 6px 5px; }
 .plan-total small { color: var(--muted); }
 .plan-total .ok { color: var(--good); }
 .readout { font-size: 1rem; font-weight: 700; color: var(--fg); }
+.sheet h2:focus { outline: none; }

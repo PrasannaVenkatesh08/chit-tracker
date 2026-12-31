@@ -58,13 +58,14 @@ function readForm(form, fields) {
  * A field of type 'output' is read-only: derive(values) gives its text and is re-run on every change.
  * extra: [{label, danger, run(values)}] additional buttons (e.g. Delete).
  * message: optional explanation under the title. danger: make the main button red (for confirmations).
+ * focusFirst: false opens the sheet with nothing focused, so no keyboard or date picker pops up by itself.
  * Resolves with the values object on save, or null when cancelled.
  */
-export function openForm({ title, message, fields, values = {}, saveLabel = 'Save', extra = [], danger = false }) {
+export function openForm({ title, message, fields, values = {}, saveLabel = 'Save', extra = [], danger = false, focusFirst = true }) {
   return new Promise((resolve) => {
     const dlg = h('dialog', { class: 'sheet' });
     const form = h('form', { method: 'dialog' },
-      h('h2', {}, title),
+      h('h2', focusFirst ? {} : { tabindex: '-1', autofocus: true }, title),   // the browser focuses this instead of the first field
       message && h('p', { class: 'hint' }, message),
       fields.map((f) =>
         h('label', { class: `field ${f.type === 'checkbox' ? 'check' : ''}` }, f.label, control(f, values[f.key]))),

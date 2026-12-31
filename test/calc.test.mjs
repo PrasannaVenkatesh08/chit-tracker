@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rows, summarize, takenMonth, dueDate, paidDividend, monthPlan } from '../js/calc.js';
+import { rows, summarize, takenMonth, dueDate, scheduledDate, paidDividend, monthPlan } from '../js/calc.js';
 import { looksLikeClientId } from '../js/drive.js';
 import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait } from '../js/decision.js';
 
@@ -351,4 +351,33 @@ test('a removed or unknown selection falls back to Prasanna', () => {
   memory.clear();
   accounts.selectGoogleAccount('Ghost');
   assert.equal(accounts.getSelectedAccount().name, 'Prasanna');
+});
+
+// ---- moving an auction date ----
+const movable = (entries = {}, extra = {}) => ({ id: 'm', name: 'Movable', value: 100000, members: 10, startDate: '2026-01-05', entries, ...extra });
+
+test('an auction you move keeps its own date, and the later auctions count from it', () => {
+  const c = movable({ 4: { auctionDate: '2026-05-05' } });          // planned 5 Apr, shifted one month
+  assert.equal(scheduledDate(c, 4), '2026-04-05');                  // what the schedule says, ignoring the move
+  assert.deepEqual([3, 4, 5, 6].map((n) => dueDate(c, n)), ['2026-03-05', '2026-05-05', '2026-06-05', '2026-07-05']);
+  assert.equal(rows(c)[3].dateSet, true);
+  assert.equal(rows(c)[4].dateSet, false);
+});
+
+test('the shift also follows the chit frequency', () => {
+  const c = movable({ 2: { auctionDate: '2026-06-05' } }, { frequency: 4 });   // planned 5 May
+  assert.deepEqual([1, 2, 3, 4].map((n) => dueDate(c, n)), ['2026-01-05', '2026-06-05', '2026-10-05', '2027-02-05']);
+});
+
+test('pinning the next auction moves only one auction; a later pin wins over an earlier one', () => {
+  const c = movable({ 4: { auctionDate: '2026-04-15' }, 5: { auctionDate: '2026-05-05' } });
+  assert.deepEqual([4, 5, 6].map((n) => dueDate(c, n)), ['2026-04-15', '2026-05-05', '2026-06-05']);
+});
+
+test('moved dates drive the month plan, overdue checks and the next due', () => {
+  const c = movable({ 2: { auctionDate: '2026-03-20' } });
+  const plan = monthPlan([c]);
+  assert.ok(plan.find((m) => m.key === '2026-03').items.some((x) => x.row.n === 2));
+  assert.ok(!plan.find((m) => m.key === '2026-02'));                 // nothing falls due in Feb any more
+  assert.equal(summarize(movable({ 1: { paid: true }, 2: { auctionDate: '2026-03-20' } })).nextDue.date, '2026-03-20');
 });

@@ -83,6 +83,12 @@ Tap an auction row, tick **I paid** and type the **amount you actually paid**. Y
 pay 25,000, the agent rounds it to 26,000, so the dividend counted is 24,000. The decision card uses the same real
 dividends for auctions you already paid.
 
+### Moving an auction date
+
+Tap an auction row and change **Auction date** when the auction was postponed (or brought forward). The date is saved
+with the chit and used everywhere (rows, month by month, next dues, overdue, returns). By default the later auctions
+follow the same shift; untick the box to move only that one. Set the date back to the schedule's date to undo it.
+
 ### Month by month
 
 **Month by month** (side menu) groups every chit by calendar month: which chits fall due, how much each month needs

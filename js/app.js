@@ -1,5 +1,5 @@
 import { h, money, pct, fmtDate, toast, openForm, confirmDialog } from './dom.js';
-import { summarize, portfolio, rows, entryOf, installmentOf, todayISO, frequencyOf, frequencyText, dueDate, paidDividend } from './calc.js';
+import { summarize, portfolio, rows, entryOf, installmentOf, todayISO, frequencyOf, frequencyText, dueDate, scheduledDate, paidDividend } from './calc.js';
 import { load, save, newId } from './store.js';
 import { decisionCard } from './decision-view.js';
 import { settingsView } from './settings-view.js';
@@ -67,7 +67,10 @@ async function editMonth(chit, n) {
   const row = rows(chit)[n - 1];
   const e = entryOf(chit, n);
   const isAuction = n > 1 && n < chit.members;
+  const nextBefore = n < chit.members ? dueDate(chit, n + 1) : null;   // to keep it in place if only this auction moves
   const fields = [
+    { key: 'auctionDate', label: `Auction date (the schedule says ${fmtDate(scheduledDate(chit, n))}). Change it if the auction was moved`, type: 'date' },
+    ...(nextBefore ? [{ key: 'moveLater', label: 'If I changed the date, move the later auctions by the same shift (untick to move only this one)', type: 'checkbox' }] : []),
     ...(isAuction ? [
       { key: 'bid', label: 'Lowest (winning) bid (₹)', type: 'number', min: 0 },
       { key: 'winner', label: 'Who won the auction?', type: 'select', options: WINNERS },
@@ -78,7 +81,7 @@ async function editMonth(chit, n) {
   ];
   const res = await openForm({
     title: `Auction ${n} · ${fmtDate(row.due)}`, fields,
-    values: { ...e, paidDate: e.paidDate ?? todayISO() },
+    values: { ...e, auctionDate: row.due, moveLater: true, paidDate: e.paidDate ?? todayISO() },
     extra: [{ label: 'Clear', run: () => { delete chit.entries[n]; persist(); } }],
   });
   if (!res) return;
@@ -86,9 +89,14 @@ async function editMonth(chit, n) {
   const alreadyMine = Object.keys(chit.entries).find((m) => Number(m) !== n && chit.entries[m].winner === 'me');
   if (res.winner === 'me' && alreadyMine) return toast(`You already took this chit in auction ${alreadyMine}.`);
   if (res.paidOverride != null) res.paid = true;   // typing what you paid means you paid
+  const moveLater = res.moveLater;
+  delete res.moveLater;                                                      // a form switch, not data
+  if (!res.auctionDate || res.auctionDate === scheduledDate(chit, n)) res.auctionDate = null;   // only keep a date you changed
+  if (!res.paid) res.paidDate = null;                                        // no payment, no payment date
   const clean = Object.fromEntries(Object.entries(res).filter(([, v]) => v !== null && v !== '' && v !== false));
   if (Object.keys(clean).length) chit.entries[n] = clean;
   else delete chit.entries[n];
+  if (nextBefore && !moveLater && dueDate(chit, n + 1) !== nextBefore) (chit.entries[n + 1] ??= {}).auctionDate = nextBefore;
   persist();
   const dividend = paidDividend(chit, n);
   if (dividend != null) toast(`Dividend counted: ${money(dividend)} (${money(installmentOf(chit))} − ${money(res.paidOverride)} paid)`);

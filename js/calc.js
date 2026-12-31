@@ -7,6 +7,7 @@
 //    who still have NOT taken the chit after that month: (N - month) of them.
 //  - Month N: the one remaining member gets the full value, no discount.
 //  - Members who already took the chit (agent included) always pay the full installment.
+//  - An auction can be moved: its own date (entry.auctionDate) wins, and the later auctions count from it.
 //  - The dividend you really got is installment - what you actually paid (the agent rounds the amount,
 //    e.g. 25,000 due but 26,000 paid means a dividend of 24,000). When you typed that amount it wins
 //    over the dividend worked out from the bid.
@@ -22,8 +23,19 @@ export function addMonths(iso, n) {
 export const todayISO = () => new Date().toISOString().slice(0, 10);
 export const frequencyOf = (chit) => chit.frequency || 1;
 export const frequencyText = (n) => (n === 1 ? 'every month' : `every ${n} months`);
-export const dueDate = (chit, n) => addMonths(chit.startDate, (n - 1) * frequencyOf(chit));
 export const entryOf = (chit, n) => chit.entries?.[n] ?? {};
+
+/** Where the schedule puts auction n: counted from the closest earlier auction whose date you set, else from the start date. */
+export function scheduledDate(chit, n) {
+  for (let k = n - 1; k >= 1; k--) {
+    const moved = entryOf(chit, k).auctionDate;
+    if (moved) return addMonths(moved, (n - k) * frequencyOf(chit));
+  }
+  return addMonths(chit.startDate, (n - 1) * frequencyOf(chit));
+}
+
+/** The date auction n really falls on: the one you set, else the scheduled one. */
+export const dueDate = (chit, n) => entryOf(chit, n).auctionDate || scheduledDate(chit, n);
 export const installmentOf = (chit) => chit.value / chit.members;
 
 const monthsOf = (chit) => Array.from({ length: chit.members }, (_, i) => i + 1);
@@ -80,6 +92,7 @@ export function rows(chit) {
     const typed = paid && typeof e.paidOverride === 'number';
     return {
       n, due, bid, winner, perHead, myDividend, expected, paid,
+      dateSet: !!e.auctionDate,
       paidDate: e.paidDate,
       paidAmount: paid ? (typed ? e.paidOverride : expected) : null,
       roundOff: typed ? e.paidOverride - expected : 0,

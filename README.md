@@ -157,9 +157,15 @@ so each non-taker gets 2.5K, assumed to repeat at every later auction):
 It then compares both paths if the money is invested at 8%, 10%, 12%, 15% and 18%
 ("profit compared with investing every installment at that return"), the lowest bid worth taking at
 each return, and what taking at each of the other auctions would look like.
-Recorded bids (and the amounts you really paid) always replace the assumption. For auctions with nothing recorded, the dividend is assumed to be
-the **average** of the dividends already known plus the one for the bid you are testing (with nothing recorded yet, that is just the tested bid).
-Typing your own number in *Dividend per person in other auctions* replaces the average.
+Recorded bids (and the amounts you really paid) always replace the assumption. For auctions with nothing recorded, the dividend is assumed in this order:
+
+1. **Your own number** typed in *Dividend per person in other auctions*.
+2. **The bid trend** (default, needs 3 auctions with a known bid, the bid you test included): discounts usually shrink as the auctions go on
+   (for example 2.19L, 2.23L, 2.25L, 2.30L on a 2.4L chit means discounts of 21K, 17K, 15K, 10K), so the discount is assumed to keep changing
+   by the same percentage every auction. Each later auction's discount is shared by the members still waiting, which gives its dividend.
+   The page ends with a **Bid trend** section: past bids, discount %, and the next three projected bids.
+   Untick *Use the bid trend for later auctions* (under *Change assumptions*) to skip it.
+3. **The average** of the dividends already known plus the one for the bid you are testing (with nothing recorded yet, that is just the tested bid).
 
 ## Tests
 

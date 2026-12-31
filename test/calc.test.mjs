@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rows, summarize, takenMonth, dueDate, scheduledDate, paidDividend, monthPlan } from '../js/calc.js';
 import { looksLikeClientId } from '../js/drive.js';
-import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait, burden, breakEvenRange, DIVIDEND_SPREAD } from '../js/decision.js';
+import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait, burden, breakEvenRange, DIVIDEND_SPREAD, discountTrend, bidTrend } from '../js/decision.js';
 
 // The worked example: 2L chit, 10 members, 20K installment.
 // The referee for break-even tests, written straight from the definition and sharing no code with the app's maths:
@@ -171,7 +171,7 @@ test('an explicit later dividend overrides the assumption', () => {
 });
 
 test('overview: likely bids rise as fewer members share a constant dividend', () => {
-  const rows = compareAuctions(chit(), 2500);
+  const rows = compareAuctions(chit(), () => 2500);
   assert.equal(rows.length, 8);
   assert.equal(rows[0].bid, 180000);   // auction 2: 2L - 2.5K x 8
   assert.equal(rows[7].bid, 197500);   // auction 9: 2L - 2.5K x 1
@@ -534,11 +534,11 @@ test('inflation switch is remembered, with defaults', () => {
 });
 
 // ---- future dividends = the average of the dividends already known ----
-test('future dividends are the average of this auction and the recorded ones', () => {
+test('trend switched off: future dividends are the average of this auction and the recorded ones', () => {
   // Tested auction 2: 2L - 1.8L bid = 20,000 shared by 8 = 2,500. Recorded: auction 5 = 30,000 / 5 = 6,000, auction 6 = 20,000 / 4 = 5,000.
   const c = chit({ 5: { bid: 170000, winner: 'other' }, 6: { bid: 180000, winner: 'other' } });
-  const a = analyze(c, 2, 180000);
-  const rows = schedule(c, 2, 180000).rows;
+  const a = analyze(c, 2, 180000, { trend: false });
+  const rows = schedule(c, 2, 180000, { trend: false }).rows;
   assert.equal(a.assumedDividend, 4500);                              // (2,500 + 6,000 + 5,000) / 3
   assert.equal(a.assumedSource, 'average of 3 auctions');
   assert.equal(rows[2].dividend, 4500);                               // auction 3: nothing recorded -> the average
@@ -550,7 +550,7 @@ test('future dividends are the average of this auction and the recorded ones', (
 
 test('the average also uses what you really paid, and your own estimate replaces it', () => {
   const c = chit({ 4: { paid: true, paidOverride: 16500 }, 5: { bid: 170000, winner: 'other' } });   // dividends 3,500 and 6,000
-  assert.equal(analyze(c, 2, 180000).assumedDividend, 4000);          // (2,500 + 3,500 + 6,000) / 3
+  assert.equal(analyze(c, 2, 180000, { trend: false }).assumedDividend, 4000);   // (2,500 + 3,500 + 6,000) / 3
   const mine = analyze(c, 2, 180000, { futureDividend: 1000 });
   assert.equal(mine.assumedDividend, 1000);
   assert.equal(mine.assumedSource, 'your estimate');
@@ -624,4 +624,86 @@ test('break-even range: with the later dividend fixed, dividends before the auct
   const b = breakEvenRange(withEarly, 4, 175000, { futureDividend: 3000 });
   near(a.low, b.low, 1e-9);
   near(a.high, b.high, 1e-9);
+});
+
+// ---- the bid trend: discounts that shrink auction after auction ----
+// 2L chit, 10 members. Discounts 20,000 (the tested bid, auction 2), 16,000 (auction 3), 12,800 (auction 4): x 0.8 every auction.
+const shrinking = () => chit({ 3: { bid: 184000, winner: 'other' }, 4: { bid: 187200, winner: 'other' } });
+
+test('discountTrend: a steady x 0.8 each auction is carried forward exactly', () => {
+  const f = discountTrend([{ m: 2, discount: 20000 }, { m: 3, discount: 16000 }, { m: 4, discount: 12800 }]);
+  near(f(5), 10240, 1e-6);
+  near(f(9), 20000 * 0.8 ** 7, 1e-6);
+});
+
+test('discountTrend: needs 3 auctions with a discount; never projects above the biggest discount seen', () => {
+  assert.equal(discountTrend([{ m: 2, discount: 20000 }, { m: 3, discount: 16000 }]), null);
+  assert.equal(discountTrend([{ m: 2, discount: 1000 }, { m: 3, discount: 0 }, { m: 4, discount: 500 }]), null);   // a zero discount teaches nothing
+  const rising = discountTrend([{ m: 2, discount: 1000 }, { m: 3, discount: 2000 }, { m: 4, discount: 4000 }]);
+  assert.equal(rising(9), 4000);                                                                                   // capped
+});
+
+test('future dividends follow the trend: projected discount / the members still sharing it', () => {
+  const a = analyze(shrinking(), 2, 180000);
+  const rows = schedule(shrinking(), 2, 180000).rows;
+  assert.equal(a.method, 'trend');
+  assert.equal(a.assumedSource, 'bid trend of 3 auctions');
+  near(rows[4].dividend, 10240 / 5, 1e-6);            // auction 5: 10,240 shared by 5 members
+  near(rows[8].dividend, 20000 * 0.8 ** 7, 1e-6);      // auction 9: 4,194.30 shared by 1 member
+  assert.equal(rows[4].origin, 'trend');
+  assert.equal(rows[2].dividend, 16000 / 7);           // recorded auctions stay real
+  assert.equal(rows[2].origin, 'recorded');
+});
+
+test('trend and average give different answers, and each one is the equal-footing break-even for its own dividends', () => {
+  // (Whether the trend makes taking easier depends on the chit: here fewer members share each discount towards the end,
+  // so the per-person dividend rises again. The 2.4L example below is the usual case of a discount that shrinks faster.)
+  const withTrend = analyze(shrinking(), 2, 180000);
+  const average = analyze(shrinking(), 2, 180000, { trend: false });
+  assert.equal(average.method, 'average');
+  assert.notEqual(withTrend.breakEvenRate, average.breakEvenRate);
+  near(withTrend.breakEvenRate, refereeBreakEven(shrinking(), 2, 180000), 1e-9);
+  near(average.breakEvenRate, refereeBreakEven(shrinking(), 2, 180000, 'compound', { trend: false }), 1e-9);
+});
+
+test('fewer than 3 known auctions: no trend, the average is used (even with the trend switched on)', () => {
+  const a = analyze(chit({ 4: { bid: 187200, winner: 'other' } }), 2, 180000);
+  assert.equal(a.method, 'average');
+  assert.equal(analyze(chit(), 2, 180000).method, 'tested');
+});
+
+test('your own estimate beats the trend', () => {
+  const a = analyze(shrinking(), 2, 180000, { futureDividend: 1000 });
+  assert.equal(a.method, 'estimate');
+  assert.equal(a.assumedDividend, 1000);
+});
+
+test('a 2.4L chit with bids 2.19L, 2.23L, 2.25L and a 2.30L bid tested at auction 5', () => {
+  const c = { value: 240000, members: 20, startDate: '2026-01-05', frequency: 1,
+    entries: { 2: { bid: 219000, winner: 'other' }, 3: { bid: 223000, winner: 'other' }, 4: { bid: 225000, winner: 'other' } } };
+  const trend = bidTrend(c, 5, 230000);
+  assert.deepEqual(trend.seen.map((r) => r.m), [2, 3, 4, 5]);
+  assert.deepEqual(trend.seen.map((r) => Math.round(r.discount)), [21000, 17000, 15000, 10000]);
+  near(trend.seen[0].percent, 0.0875, 1e-9);                                  // 21,000 / 2,40,000
+  assert.equal(trend.seen[3].origin, 'tested');
+  assert.deepEqual(trend.ahead.map((r) => r.m), [6, 7, 8]);
+  assert.ok(trend.ahead[0].bid > 230000 && trend.ahead[0].bid < trend.ahead[1].bid && trend.ahead[2].bid < 240000);   // bids keep rising towards the chit value
+  assert.equal(trend.method, 'trend');
+  const withTrend = analyze(c, 5, 230000);
+  const average = analyze(c, 5, 230000, { trend: false });
+  assert.ok(withTrend.breakEvenRate < average.breakEvenRate);
+  near(withTrend.breakEvenRate, refereeBreakEven(c, 5, 230000), 1e-9);        // still the equal-footing answer, just with trend dividends
+});
+
+test('bidTrend: auctions after the one you test are listed as projected, recorded ones are skipped', () => {
+  const c = chit({ 6: { bid: 188000, winner: 'other' } });
+  const trend = bidTrend(c, 3, 190000);
+  assert.deepEqual(trend.ahead.map((r) => r.m), [4, 5, 7]);                    // 6 is recorded, so it is in `seen`
+  assert.ok(trend.seen.some((r) => r.m === 6 && r.origin === 'recorded'));
+});
+
+test('break-even range still brackets the trend break-even', () => {
+  const { low, high } = breakEvenRange(shrinking(), 2, 180000);
+  const mid = breakEvenRate(shrinking(), 2, 180000);
+  assert.ok(low < mid && mid < high, `${low} < ${mid} < ${high}`);
 });

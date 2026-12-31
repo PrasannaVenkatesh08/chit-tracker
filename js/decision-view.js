@@ -1,5 +1,5 @@
 import { h, money, pct, fmtDate, line, table } from './dom.js';
-import { analyze, compareAuctions, burden, RATES, DIVIDEND_SPREAD } from './decision.js';
+import { analyze, compareAuctions, burden, bidTrend, RATES, DIVIDEND_SPREAD } from './decision.js';
 import { burdenChart } from './charts.js';
 import { summarize, bidOf, dueDate } from './calc.js';
 import { getTaxSlab, setTaxSlab, getTaxExtra, setTaxExtra, getInflation, setInflation } from './store.js';
@@ -120,7 +120,7 @@ function moreDetails(chit, t, bid, si, a) {
   const bidRows = RATES.map((rate, i) => [`${rate}%`, minBid(si.byRate[i].minBid), minBid(a.byRate[i].minBid)]);
   const payRows = a.rows.map((r) => [
     `Auction ${r.m}${r.m === t ? ' *' : ''}`, money(r.waitPay), dash(r.waitGet), money(r.takePay), dash(r.takeGet)]);
-  const others = (mode) => compareAuctions(chit, a.assumedDividend, { tax: a.tax, inflation: a.inflation, mode });
+  const others = (mode) => compareAuctions(chit, a.projected, { tax: a.tax, inflation: a.inflation, mode });
   const otherSi = others('simple');
   const otherRows = others('compound').map((r, i) => [
     `Auction ${r.t}${r.recorded ? ' (real)' : ''}`, money(r.bid), pct(otherSi[i].needs), pct(r.needs)]);
@@ -131,7 +131,7 @@ function moreDetails(chit, t, bid, si, a) {
     h('h3', {}, 'What you pay in each auction'),
     table(['', 'Wait: pay', 'Wait: get', `Take at ${t}: pay`, `Take at ${t}: get`], payRows,
       ['Total', money(a.waitPaid), money(a.waitGot), money(a.takePaid), money(a.takeGot)], 'dense'),
-    h('p', { class: 'hint' }, `A dividend is not received in hand: from auction 2 you just pay less than the full installment (up to auction ${N - 1}). Auctions without a recorded bid use ${money(a.assumedDividend)} (${a.assumedSource}). After you take the chit you pay the full installment. * = the auction you take.`),
+    h('p', { class: 'hint' }, `A dividend is not received in hand: from auction 2 you just pay less than the full installment (up to auction ${N - 1}). Auctions without a recorded bid use about ${money(a.assumedDividend)} (${a.assumedSource}). After you take the chit you pay the full installment. * = the auction you take.`),
     h('h3', {}, 'Yearly numbers'),
     line('Waiting earns you', `${pct(a.waitReturn)} a year`, 'good'),
     a.inflation > 0 && line('After inflation', `${pct(a.waitRealReturn)} a year`, 'good'),
@@ -139,7 +139,31 @@ function moreDetails(chit, t, bid, si, a) {
     line('Taking early needs, compound interest', `${pct(a.breakEvenRate)} a year`, 'bad'),
     h('h3', {}, 'What if you take at a different auction?'),
     table(['Auction', 'Likely bid', 'SI needs', 'CI needs'], otherRows),
-    h('p', { class: 'hint' }, `Assumes every person who has not taken the chit gets ${money(a.assumedDividend)} (${a.assumedSource}) at every auction without a recorded bid, so the bid goes up as fewer people share it. Real recorded bids replace this.`));
+    h('p', { class: 'hint' }, `Assumes every person who has not taken the chit gets about ${money(a.assumedDividend)} (${a.assumedSource}) at an auction without a recorded bid, so the likely bid goes up as fewer people share it. Real recorded bids replace this.`));
+}
+
+/** The last section: the bids behind the dividends, how the discount is moving, and how the calculation used it. */
+function bidTrendNote(chit, t, bid, a, opts) {
+  const trend = bidTrend(chit, t, bid, opts);
+  if (trend.seen.length < 2) return null;                                   // one bid is not a trend
+  const [first, last] = [trend.seen[0], trend.seen.at(-1)];
+  const direction = last.percent < first.percent ? 'shrinking' : last.percent > first.percent ? 'growing' : 'steady';
+  const cells = (r, label) => [label, money(r.bid), money(r.discount), pct(r.percent), money(r.dividend)];
+  const rows = [
+    ...trend.seen.map((r) => cells(r, `Auction ${r.m}${r.origin === 'tested' ? ' * (tested)' : ''}`)),
+    ...trend.ahead.map((r) => cells(r, `Auction ${r.m} (projected)`)),
+  ];
+  const used = {
+    trend: 'This trend is used for the later auctions: the discount keeps changing by the same percentage each auction (the projected rows). Untick "Use the bid trend" under Change assumptions to use the plain average instead.',
+    estimate: 'You typed your own dividend, so it is used for the later auctions instead of this trend.',
+  }[a.method] ?? (opts.trend === false
+    ? 'The bid trend is switched off, so the later auctions use the average dividend.'
+    : 'A trend needs at least 3 auctions with a bid (this one included), so the later auctions use the average dividend for now.');
+  return h('div', { class: 'bid-trend' },
+    h('h3', {}, 'Bid trend'),
+    h('p', { class: 'hint' }, `The discount went from ${pct(first.percent)} of the chit value at auction ${first.m} to ${pct(last.percent)} at auction ${last.m}: it is ${direction}.`),
+    table(['Auction', 'Bid', 'Discount', 'Discount %', 'Dividend each'], rows, null, 'dense'),
+    h('p', { class: 'hint' }, used));
 }
 
 const remembered = new Map(); // chit id -> { auction, bid, later }, so re-renders keep what you typed
@@ -187,23 +211,25 @@ export function decisionCard(chit) {
   const inflationFraction = () => (inflOn.checked && inflRate.value !== '' ? Math.max(0, Number(inflRate.value)) / 100 : 0);
   const saved = remembered.get(chit.id);
   if (saved) { auction.value = saved.auction; later.value = saved.later; }
+  const trendOn = h('input', { type: 'checkbox', checked: saved?.trend ?? true });
 
   const update = () => {
     const t = Number(auction.value);
     const b = Number(bid.value);
-    remembered.set(chit.id, { auction: auction.value, bid: bid.value, later: later.value });
+    remembered.set(chit.id, { auction: auction.value, bid: bid.value, later: later.value, trend: trendOn.checked });
     if (bid.value === '' || b < 0 || b > chit.value) {
       out.replaceChildren(h('p', { class: 'hint' }, 'Type the lowest bid of this auction to see the answer.'));
       return;
     }
-    const opts = { tax: taxFraction(), inflation: inflationFraction(), ...(later.value.trim() === '' ? {} : { futureDividend: Number(later.value) }) };
+    const opts = { tax: taxFraction(), inflation: inflationFraction(), trend: trendOn.checked, ...(later.value.trim() === '' ? {} : { futureDividend: Number(later.value) }) };
     const si = analyze(chit, t, b, { ...opts, mode: 'simple' });
     const ci = analyze(chit, t, b, { ...opts, mode: 'compound' });
-    out.replaceChildren(twoChoices(chit, t, b, ci), monthlyBurden(t, ci), interestSection(chit, b, si), interestSection(chit, b, ci), profitHint(ci), moreDetails(chit, t, b, si, ci));
+    out.replaceChildren(twoChoices(chit, t, b, ci), monthlyBurden(t, ci), interestSection(chit, b, si), interestSection(chit, b, ci), profitHint(ci), moreDetails(chit, t, b, si, ci), bidTrendNote(chit, t, b, ci, opts));
   };
 
   auction.addEventListener('change', () => { bid.value = bidOf(chit, Number(auction.value)) ?? ''; update(); });
   [bid, later].forEach((el) => el.addEventListener('input', update));
+  trendOn.addEventListener('change', update);
   const saveTax = () => {
     taxBox.hidden = !taxOn.checked;
     setTaxSlab(taxOn.checked ? Number(slab.value) : null);
@@ -235,6 +261,7 @@ export function decisionCard(chit) {
       h('details', { class: 'adv' },
         h('summary', {}, 'Change assumptions'),
         h('label', { class: 'field' }, 'Dividend per person in other auctions (₹)', later),
-        h('p', { class: 'hint' }, 'By default every other auction pays each person the same dividend as this one. Real recorded bids always replace it.'))),
+        h('label', { class: 'field check' }, trendOn, 'Use the bid trend for later auctions'),
+        h('p', { class: 'hint' }, 'Later auctions follow the trend of the bids so far (needs 3 auctions including this one); otherwise they use the average dividend. A number typed above beats both, and real recorded bids always win.'))),
     out);
 }

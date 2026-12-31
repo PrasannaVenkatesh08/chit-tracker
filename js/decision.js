@@ -9,9 +9,11 @@
 //          at auction t.
 //
 // Dividend per non-taker: for an auction whose bid you recorded (or whose real payment you typed) the real figure is
-// used. For every other auction the dividend is assumed to be the AVERAGE of those known ones together with the
-// dividend of the bid being tested (or your own estimate, which replaces the average). With nothing recorded yet,
-// that average is simply the tested bid's dividend.
+// used. For every other auction it is assumed, in this order:
+//   1. your own estimate, if you typed one;
+//   2. the BID TREND: the discount (chit value - bid) usually shrinks as the auctions go on, so a line is fitted through
+//      the discounts known so far (recorded ones plus the bid being tested) and carried forward; needs 3 auctions;
+//   3. the AVERAGE of the known dividends together with the tested bid's (with nothing recorded: the tested bid's own).
 //
 // Final profit (what the screen compares) = money you get back - money you paid in, in total, where the SAME
 // return r works for both paths (otherwise the comparison is unfair):
@@ -41,28 +43,58 @@ function knownDividend(chit, m) {
   return bid != null ? { value: (chit.value - bid) / (chit.members - m), origin: 'recorded' } : null;
 }
 
-function dividendPlan(chit, t, bid, futureDividend) {
+/**
+ * Fits "the discount shrinks (or grows) by the same percentage every auction" through points [{ m, discount }]
+ * (a least-squares line through ln(discount)). Returns m => projected discount, never above the biggest discount seen,
+ * or null when fewer than 3 auctions have a discount to learn from.
+ */
+export function discountTrend(points) {
+  const usable = points.filter((p) => p.discount > 0);
+  if (usable.length < 3) return null;
+  const mx = mean(usable.map((p) => p.m));
+  const my = mean(usable.map((p) => Math.log(p.discount)));
+  const sxx = usable.reduce((s, p) => s + (p.m - mx) ** 2, 0);
+  const slope = usable.reduce((s, p) => s + (p.m - mx) * (Math.log(p.discount) - my), 0) / sxx;
+  const intercept = my - slope * mx;
+  const cap = Math.max(...usable.map((p) => p.discount));
+  return (m) => Math.min(cap, Math.exp(intercept + slope * m));
+}
+
+const ORIGIN = { estimate: 'your estimate', trend: 'trend', average: 'average', tested: 'same as this auction', given: 'assumed' };
+
+/** opts: { futureDividend (your estimate), trend (false = use the plain average), projected (m => dividend, used as is) }. */
+function dividendPlan(chit, t, bid, opts = {}) {
   const { members: N, value: V } = chit;
   const own = (V - bid) / (N - t);
-  const knownOthers = [];
+  const known = [];
   for (let m = 2; m < N; m++) {
     const k = m === t ? null : knownDividend(chit, m);
-    if (k) knownOthers.push(k.value);
+    if (k) known.push({ m, value: k.value });
   }
-  const average = mean([own, ...knownOthers]);
-  const assumed = futureDividend ?? average;
+  const average = mean([own, ...known.map((k) => k.value)]);
+  const trend = opts.trend === false ? null : discountTrend([
+    { m: t, discount: V - bid }, ...known.map((k) => ({ m: k.m, discount: k.value * (N - k.m) })),
+  ]);
+  let method = known.length ? 'average' : 'tested';
+  let projected = () => average;
+  if (opts.projected) [method, projected] = ['given', opts.projected];
+  else if (opts.futureDividend != null) [method, projected] = ['estimate', () => opts.futureDividend];
+  else if (trend) [method, projected] = ['trend', (m) => trend(m) / (N - m)];
   const at = (m) => {
     if (m === t) return { value: own, origin: 'tested bid' };
-    return knownDividend(chit, m) ?? { value: assumed, origin: futureDividend != null ? 'your estimate' : 'average' };
+    return knownDividend(chit, m) ?? { value: projected(m), origin: ORIGIN[method] };
   };
-  return { own, assumed, at, sampleSize: knownOthers.length + 1 };
+  // one representative number for the hints: the mean over the later auctions that are not recorded yet
+  const later = [];
+  for (let m = t + 1; m < N; m++) if (!knownDividend(chit, m)) later.push(projected(m));
+  return { own, projected, method, at, assumed: later.length ? mean(later) : average, sampleSize: known.length + 1 };
 }
 
 /** Auction-by-auction money for both paths. */
 export function schedule(chit, t, bid, opts = {}) {
   const { members: N, value: V } = chit;
   const base = installmentOf(chit);
-  const plan = dividendPlan(chit, t, bid, opts.futureDividend ?? null);
+  const plan = dividendPlan(chit, t, bid, opts);
   const rows = [];
   for (let m = 1; m <= N; m++) {
     const div = m > 1 && m < N ? plan.at(m) : { value: 0, origin: '' };
@@ -181,8 +213,8 @@ export const DIVIDEND_SPREAD = 0.25;
  * matter through the average that is assumed for the later ones.
  */
 export function breakEvenRange(chit, t, bid, opts = {}) {
-  const assumed = dividendPlan(chit, t, bid, opts.futureDividend ?? null).assumed;
-  const at = (factor) => breakEvenRate(chit, t, bid, { ...opts, futureDividend: assumed * factor });
+  const { projected } = dividendPlan(chit, t, bid, opts);
+  const at = (factor) => breakEvenRate(chit, t, bid, { ...opts, projected: (m) => projected(m) * factor });
   return { low: at(1 - DIVIDEND_SPREAD), high: at(1 + DIVIDEND_SPREAD) };
 }
 
@@ -201,7 +233,7 @@ export function breakEvenBid(chit, t, annual, opts = {}) {
   return hi;
 }
 
-/** Everything the card shows for one auction and bid. opts: { futureDividend, tax, inflation, mode: 'simple' | 'compound' } */
+/** Everything the card shows for one auction and bid. opts: { futureDividend, trend, tax, inflation, mode: 'simple' | 'compound' } */
 export function analyze(chit, t, bid, opts = {}) {
   const { members: N, value: V } = chit;
   const { rows, plan } = schedule(chit, t, bid, opts);
@@ -215,8 +247,9 @@ export function analyze(chit, t, bid, opts = {}) {
   return {
     rows, byRate,
     auctionsLeft: N - t, gapMonths: frequencyOf(chit), months: (N - t) * frequencyOf(chit), tax: opts.tax ?? 0, inflation: opts.inflation ?? 0, mode: opts.mode ?? 'compound',
-    dividend: plan.own, assumedDividend: plan.assumed,
-    assumedSource: opts.futureDividend != null ? 'your estimate' : plan.sampleSize > 1 ? `average of ${plan.sampleSize} auctions` : 'same as this auction',
+    dividend: plan.own, assumedDividend: plan.assumed, projected: plan.projected, method: plan.method,
+    assumedSource: { estimate: 'your estimate', trend: `bid trend of ${plan.sampleSize} auctions`, tested: 'same as this auction' }[plan.method]
+      ?? `average of ${plan.sampleSize} auctions`,
     waitPaid, waitGot: V, waitProfit: V - waitPaid, waitReturn: annualRate(waitFlows),
     waitRealReturn: realRate(annualRate(waitFlows), opts.inflation ?? 0),
     takePaid: total(rows, 'takePay'), takeGot: bid,
@@ -225,19 +258,38 @@ export function analyze(chit, t, bid, opts = {}) {
 }
 
 /**
- * Overview of taking at each auction 2..N-1. The likely bid assumes a constant dividend per
- * person (so the discount shrinks as fewer members share it); recorded bids win.
+ * Overview of taking at each auction 2..N-1. `projected` (m => dividend per person) is the assumption for auctions without a
+ * recorded bid (analyze() returns it); it gives the likely bid, so the discount shrinks as fewer members share it.
+ * Recorded bids win.
  */
-export function compareAuctions(chit, dividend, opts = {}) {
+export function compareAuctions(chit, projected, opts = {}) {
   const { members: N, value: V } = chit;
-  const shared = { ...opts, futureDividend: dividend };
+  const shared = { ...opts, projected };
   const out = [];
   for (let t = 2; t < N; t++) {
-    const bid = bidOf(chit, t) ?? V - dividend * (N - t);
+    const bid = bidOf(chit, t) ?? V - projected(t) * (N - t);
     out.push({
       t, bid, recorded: bidOf(chit, t) != null,
       needs: breakEvenRate(chit, t, bid, shared),
     });
   }
   return out;
+}
+
+/**
+ * The bids behind the dividends, for the "Bid trend" note: every auction whose bid is known (recorded, what you paid, or the
+ * one being tested) and the next three auctions as projected. Each row: { m, bid, discount, percent (of chit value), dividend, origin }.
+ */
+export function bidTrend(chit, t, bid, opts = {}) {
+  const { members: N, value: V } = chit;
+  const plan = dividendPlan(chit, t, bid, opts);
+  const row = (m, dividend, origin) => ({ m, bid: V - dividend * (N - m), discount: dividend * (N - m), percent: (dividend * (N - m)) / V, dividend, origin });
+  const seen = [];
+  for (let m = 2; m < N; m++) {
+    const k = m === t ? { value: plan.own, origin: 'tested' } : knownDividend(chit, m);
+    if (k) seen.push(row(m, k.value, k.origin));
+  }
+  const ahead = [];
+  for (let m = t + 1; m < N && ahead.length < 3; m++) if (!knownDividend(chit, m)) ahead.push(row(m, plan.projected(m), 'projected'));
+  return { seen, ahead, method: plan.method };
 }

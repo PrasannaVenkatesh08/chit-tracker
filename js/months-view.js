@@ -48,9 +48,10 @@ export function monthsView(chits, actions) {
   const plan = withThisMonth(monthPlan(chits));
   return h('section', {},
     h('h1', {}, 'Month Report'),
-    h('p', { class: 'sub' }, 'Which chits fall due each month and how much you need. Tap a row to enter the bid, the winner or the amount you really paid.'),
+    h('p', { class: 'sub' }, 'Which chits fall due each month and how much you need, past months included (scroll up). Tap a row to enter the bid, the winner or the amount you really paid; "Open" goes to the chit and all its auctions.'),
+    plan.length > 0 && plan[0].key < thisMonth() && h('button', { class: 'btn small', onclick: scrollToThisMonth }, 'Jump to this month'),
     plan.length === 0 && h('div', { class: 'empty-card' },
-      h('strong', {}, chits.length ? 'Nothing left to pay' : 'No chits yet'),
-      h('p', {}, chits.length ? 'Every installment is marked paid.' : 'Add a chit to see what falls due each month.')),
+      h('strong', {}, 'No chits yet'),
+      h('p', {}, 'Add a chit to see what falls due each month.')),
     plan.map((m) => monthBlock(m, actions)));
 }

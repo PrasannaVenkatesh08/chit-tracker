@@ -13,6 +13,7 @@ import { hardRefresh, watchForUpdates } from './update.js';
 
 let db = load();
 let chitTab = 'auctions';
+let backTo = '#/chits';   // where a chit page's Back goes: the page you opened it from (Home, Month Report, Chit List)
 const root = document.getElementById('app');
 const persist = () => { save(db); render(); };
 
@@ -162,6 +163,9 @@ function togglePaid(chit, n) {
 // ---------- views ----------
 const netTone = (n) => (n > 0 ? 'good' : n < 0 ? 'bad' : '');
 
+/** A chit's name (with a chevron) that opens its page with all the auctions; `sub` is the small line under it. */
+const chitLink = (chit, sub) => h('a', { class: 'chit-link', href: `#/chit/${chit.id}` }, h('strong', {}, `${chit.name} ›`), h('small', {}, sub));
+
 function dashboardView() {
   const p = portfolio(db.chits);
   return h('section', {},
@@ -175,7 +179,7 @@ function dashboardView() {
     p.upcoming.length > 0 && h('h2', {}, 'Next dues'),
     h('ul', { class: 'list' }, p.upcoming.slice(0, 5).map(({ chit, due, overdue }) =>
       h('li', { class: overdue ? 'overdue' : '' },
-        h('a', { href: `#/chit/${chit.id}` }, h('strong', {}, chit.name), h('small', {}, `Auction ${due.month}`)),
+        chitLink(chit, `Auction ${due.month}`),
         h('span', {}, h('strong', {}, money(due.amount)), h('small', {}, `${overdue ? 'Overdue · ' : ''}${fmtDate(due.date)}`))))),
     db.chits.length === 0 && emptyChits());
 }
@@ -208,7 +212,7 @@ function nextAuctions() {
     h('h2', {}, 'Update next auction'),
     h('ul', { class: 'list' }, items.map(({ chit, n, date }) =>
       h('li', { class: date < todayISO() ? 'overdue' : '' },
-        h('div', {}, h('strong', {}, chit.name), h('small', {}, `Auction ${n} · ${fmtDate(date)}`)),
+        chitLink(chit, `Auction ${n} · ${fmtDate(date)}`),
         h('button', { class: 'btn primary small', onclick: () => editMonth(chit, n) }, 'Enter bid')))));
 }
 
@@ -258,7 +262,7 @@ function chitView(chit) {
     }, label)));
   return h('section', {},
     h('div', { class: 'toolbar' },
-      h('a', { href: '#/chits', class: 'back' }, '‹ Back'),
+      h('a', { href: backTo, class: 'back' }, '‹ Back'),
       h('div', { class: 'toolbar-actions' },
         h('button', { class: 'btn ghost small', onclick: () => addOrEditChit(chit) }, 'Edit'),
         h('button', { class: 'btn ghost danger small', onclick: () => deleteChit(chit) }, 'Delete'))),
@@ -350,7 +354,11 @@ function render({ fresh = false } = {}) {
   else window.scrollTo(0, 0);
 }
 
-window.addEventListener('hashchange', () => render({ fresh: true }));
+window.addEventListener('hashchange', (e) => {
+  const from = new URL(e.oldURL).hash || '#/';
+  if (!from.startsWith('#/chit/')) backTo = from;
+  render({ fresh: true });
+});
 render({ fresh: true });
 watchForUpdates(() => { updateReady = true; render(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');

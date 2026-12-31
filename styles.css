@@ -322,3 +322,9 @@ table.nums th + th, table.nums td + td { text-align: right; white-space: nowrap;
 .steps li { margin: 6px 0; }
 .insight.warn { background: var(--warn); color: inherit; }
 .good { color: var(--good); }
+
+/* ---- links into a chit's page ---- */
+.row-open { box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-width: 64px; padding: 0 8px; font-weight: 600; font-size: .82rem; color: var(--brand); text-decoration: none; border-left: 1px solid var(--line); }
+.row-open:focus-visible { outline: 3px solid var(--brand); outline-offset: -3px; }
+.chit-link { text-decoration: none; min-height: 44px; justify-content: center; }
+.chit-link strong { color: var(--brand); }

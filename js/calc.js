@@ -197,8 +197,8 @@ export function requiredByMonth(chits) {
 }
 
 /**
- * Every chit's payments grouped by calendar month (key 'YYYY-MM'), starting at the earliest month that still has
- * something unpaid. toPay = what is still to pay that month (up to: an auction without a bid yet shows the full
+ * Every chit's payments grouped by calendar month (key 'YYYY-MM'), from the first tracked month to the last, so
+ * paid months stay visible too (you can scroll back through them). toPay = what is still to pay that month (up to: an auction without a bid yet shows the full
  * installment, the dividend will lower it); pending = how many of those auctions still need a bid.
  */
 export function monthPlan(chits) {
@@ -211,9 +211,8 @@ export function monthPlan(chits) {
     }
   }
   const keys = [...byMonth.keys()].sort();
-  const first = keys.findIndex((k) => byMonth.get(k).some((x) => !x.row.paid));
   const sum = (items, pick) => items.reduce((s, x) => s + pick(x.row), 0);
-  return (first < 0 ? [] : keys.slice(first)).map((key) => {
+  return keys.map((key) => {
     const items = byMonth.get(key).sort((a, b) => a.row.due.localeCompare(b.row.due) || a.chit.name.localeCompare(b.chit.name));
     const unpaid = items.filter((x) => !x.row.paid);
     const paid = items.filter((x) => x.row.paid);

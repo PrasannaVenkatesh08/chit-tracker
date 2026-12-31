@@ -345,11 +345,13 @@ test('month plan: each calendar month lists the chits that fall due, with the mo
   assert.deepEqual(plan[4].items.map((x) => x.chit.name), ['Alpha', 'Beta']);           // May: both again (Beta auction 2)
 });
 
-test('month plan: paid amounts are split out, fully paid early months are hidden', () => {
+test('month plan: paid amounts are split out, and fully paid past months stay in the list', () => {
   const a = monthly({ 1: { paid: true, paidOverride: 10000 } });
   const b = fourMonthly({ 1: { paid: true } });
   const plan = monthPlan([a, b]);
-  assert.equal(plan[0].key, '2026-02');                                                 // January is fully paid
+  assert.equal(plan[0].key, '2026-01');                                                 // January is fully paid but still listed
+  assert.deepEqual([plan[0].toPay, plan[0].pending], [0, 0]);
+  assert.equal(plan[0].paid, 10000 + 40000);
   const jan = monthPlan([monthly(), fourMonthly({ 1: { paid: true } })])[0];
   assert.equal(jan.toPay, 10000);
   assert.equal(jan.paid, 40000);

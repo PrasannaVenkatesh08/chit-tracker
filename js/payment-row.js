@@ -24,7 +24,7 @@ export function earlierRow(chit, r, onEdit) {
 
 /**
  * One tappable payment line (tap = edit the auction, right button = mark paid), used by the chit page
- * and the month-by-month page. `showChit` puts the chit name in the title.
+ * and the month-by-month page. `showChit` puts the chit name in the title and adds an "Open" link to the chit's page.
  */
 export function paymentRow(chit, r, { showChit = false, onEdit, onToggle }) {
   const overdue = !r.paid && r.due < todayISO();
@@ -34,6 +34,7 @@ export function paymentRow(chit, r, { showChit = false, onEdit, onToggle }) {
       h('span', { class: 'm' }, title),
       h('span', { class: 'a' }, money(r.paid ? r.paidAmount : r.expected)),
       h('span', { class: 'x' }, [fmtDate(r.due) + (overdue ? ' · overdue' : ''), detailOf(chit, r)].filter(Boolean).join(' · '))),
+    showChit && h('a', { class: 'row-open', href: `#/chit/${chit.id}`, 'aria-label': `Open ${chit.name}` }, 'Open ›'),
     h('button', {
       class: `paid-toggle ${r.paid ? 'on' : ''}`, 'aria-pressed': String(r.paid),
       'aria-label': `${r.paid ? 'Unmark' : 'Mark'} ${chit.name} auction ${r.n} as paid`,

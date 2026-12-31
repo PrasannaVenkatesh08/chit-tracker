@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { periodRange, periodReport } from '../js/report.js';
-import { PAYEES, DEFAULT_PAYEE, payeeIdOf, payeeList, payeeName, cleanPayeeNames } from '../js/payees.js';
+import { PAYEES, DEFAULT_PAYEE, ownerIdOf, payeeIdOf, payeeList, payeeName, cleanPayeeNames } from '../js/payees.js';
 
 // Alpha: 5,00,000 over 10 months from Jan 2026, 50,000 a month. Jan and Feb paid, I won auction 2 with a 4,00,000 bid.
 // After taking it you pay the full installment, so every payment is 50,000.
@@ -109,4 +109,14 @@ test('payees: only the names that changed are stored; two people can not share a
   assert.deepEqual(cleanPayeeNames({}), {});
   assert.throws(() => cleanPayeeNames({ father: 'wife' }), /used twice/);          // clashes with Wife, ignoring case
   assert.throws(() => cleanPayeeNames({ sister: 'Appa', brother: 'appa' }), /used twice/);
+});
+
+test('owner and payee: each falls back to the other, then to Me', () => {
+  assert.equal(ownerIdOf({}), 'me');
+  assert.equal(ownerIdOf({ owner: 'father' }), 'father');
+  assert.equal(payeeIdOf({ owner: 'father' }), 'father');                // no payee saved: the owner pays
+  assert.equal(payeeIdOf({ owner: 'father', payee: 'me' }), 'me');       // unless you picked someone else
+  assert.equal(ownerIdOf({ owner: 'father', payee: 'me' }), 'father');
+  assert.equal(ownerIdOf({ payee: 'mother' }), 'mother');                // chits saved before owners existed
+  assert.equal(ownerIdOf({ owner: 'cousin', payee: 'cousin' }), 'me');
 });

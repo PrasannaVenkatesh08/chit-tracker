@@ -75,7 +75,9 @@ function readForm(form, fields) {
 
 /**
  * Generic modal form.
- * fields: [{key,label,type,step,required,min,options}], values: initial object.
+ * fields: [{key,label,type,step,required,min,options,follows}], values: initial object.
+ * A field with `follows: 'otherKey'` copies that field's value whenever it changes, until you change this field yourself
+ * (it starts out already changed when the two values differ).
  * A field of type 'output' is read-only: derive(values) gives its text and is re-run on every change.
  * extra: [{label, danger, run(values)}] additional buttons (e.g. Delete).
  * message: optional explanation under the title. danger: make the main button red (for confirmations).
@@ -99,6 +101,13 @@ export function openForm({ title, message, fields, values = {}, saveLabel = 'Sav
           }, x.label)),
         h('button', { type: 'submit', class: `btn ${danger ? 'danger-fill' : 'primary'}` }, saveLabel)),
     );
+    for (const f of fields.filter((x) => x.follows)) {
+      const source = form.elements[f.follows];
+      const target = form.elements[f.key];
+      let changedByYou = target.value !== source.value;
+      target.addEventListener('change', () => { changedByYou = true; });      // setting .value from code does not fire this
+      source.addEventListener('change', () => { if (!changedByYou) target.value = source.value; });
+    }
     const outputs = fields.filter((f) => f.type === 'output');
     const refresh = () => {
       const now = readForm(form, fields);

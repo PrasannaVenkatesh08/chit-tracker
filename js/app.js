@@ -5,7 +5,7 @@ import { decisionCard } from './decision-view.js';
 import { settingsView } from './settings-view.js';
 import { monthsView, scrollToThisMonth } from './months-view.js';
 import { reportView } from './report-view.js';
-import { DEFAULT_PAYEE, payeeIdOf, payeeList, payeeName } from './payees.js';
+import { DEFAULT_PAYEE, ownerIdOf, payeeIdOf, payeeList, payeeName } from './payees.js';
 import { paymentRow } from './payment-row.js';
 import { APP_VERSION } from './version.js';
 import { hardRefresh, watchForUpdates } from './update.js';
@@ -20,20 +20,24 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const FREQUENCIES = [1, 2, 3, 4, 5, 6, 12];
 
 /** Form fields for a chit. The frequency list also keeps an unusual value an older chit may already have. */
-const chitFields = (current, people) => [
-  { key: 'name', label: 'Chit name', required: true },
-  { key: 'payee', label: 'Payee', type: 'select', options: people.map((p) => ({ value: p.id, label: p.name })) },
-  { key: 'agent', label: 'Agent / foreman' },
-  { key: 'value', label: 'Chit value (₹)', type: 'number', required: true, min: 1 },
-  { key: 'members', label: 'Members (= number of auctions)', type: 'number', required: true, min: 3, step: 1 },
-  { key: 'startDate', label: 'Auction 1 date (agent takes the pot)', type: 'date', required: true },
-  {
-    key: 'frequency', label: 'How often is the auction?', type: 'select', numeric: true,
-    options: [...new Set([...FREQUENCIES, current])].sort((x, y) => x - y)
-      .map((n) => ({ value: n, label: cap(frequencyText(n)) })),
-  },
-  { key: 'notes', label: 'Notes', type: 'textarea' },
-];
+const chitFields = (current, people) => {
+  const options = people.map((p) => ({ value: p.id, label: p.name }));
+  return [
+    { key: 'name', label: 'Chit name', required: true },
+    { key: 'owner', label: 'Owner', type: 'select', options },
+    { key: 'payee', label: 'Payee (pays for it)', type: 'select', options, follows: 'owner' },
+    { key: 'agent', label: 'Agent / foreman' },
+    { key: 'value', label: 'Chit value (₹)', type: 'number', required: true, min: 1 },
+    { key: 'members', label: 'Members (= number of auctions)', type: 'number', required: true, min: 3, step: 1 },
+    { key: 'startDate', label: 'Auction 1 date (agent takes the pot)', type: 'date', required: true },
+    {
+      key: 'frequency', label: 'How often is the auction?', type: 'select', numeric: true,
+      options: [...new Set([...FREQUENCIES, current])].sort((x, y) => x - y)
+        .map((n) => ({ value: n, label: cap(frequencyText(n)) })),
+    },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ];
+};
 
 const WINNERS = [
   { value: 'other', label: 'Someone else' },
@@ -54,7 +58,8 @@ async function deleteChit(chit) {
 
 async function addOrEditChit(chit) {
   const isNew = !chit;
-  const values = { ...(chit ?? { startDate: todayISO() }), frequency: chit ? frequencyOf(chit) : 1, payee: chit ? payeeIdOf(chit) : DEFAULT_PAYEE };
+  const values = { ...(chit ?? { startDate: todayISO() }), frequency: chit ? frequencyOf(chit) : 1,
+    owner: chit ? ownerIdOf(chit) : DEFAULT_PAYEE, payee: chit ? payeeIdOf(chit) : DEFAULT_PAYEE };
   const res = await openForm({
     title: isNew ? 'New chit' : 'Edit chit', fields: chitFields(values.frequency, payeeList(db)), values,
     extra: isNew ? [] : [{ label: 'Delete', danger: true, run: () => deleteChit(chit) }],
@@ -161,6 +166,13 @@ function nextAuctions() {
         h('button', { class: 'btn primary small', onclick: () => editMonth(chit, n) }, 'Enter bid')))));
 }
 
+/** "Father" when the owner also pays, else "Owner Father · Payee Me". */
+function whoText(chit) {
+  const owner = payeeName(db, ownerIdOf(chit));
+  const payee = payeeName(db, payeeIdOf(chit));
+  return owner === payee ? owner : `Owner ${owner} · Payee ${payee}`;
+}
+
 function chitCard(chit) {
   const s = summarize(chit);
   const taken = s.takenMonth != null && s.takenMonth < chit.members;
@@ -170,7 +182,7 @@ function chitCard(chit) {
         h('strong', {}, chit.name),
         h('span', { class: `pill ${taken ? 'good' : ''}` }, taken ? `Taken in auction ${s.takenMonth}` : 'Not taken')),
       h('progress', { max: chit.members, value: s.paidCount }),
-      h('small', { class: 'card-meta' }, `${payeeName(db, payeeIdOf(chit))} · ${s.paidCount}/${chit.members} paid · ${money(installmentOf(chit))} per auction (${frequencyText(frequencyOf(chit))}) · value ${money(chit.value)}`)),
+      h('small', { class: 'card-meta' }, `${whoText(chit)} · ${s.paidCount}/${chit.members} paid · ${money(installmentOf(chit))} per auction (${frequencyText(frequencyOf(chit))}) · value ${money(chit.value)}`)),
     h('button', { class: 'icon-btn', 'aria-label': `Delete ${chit.name}`, title: 'Delete chit', onclick: () => deleteChit(chit) }, ''));
 }
 
@@ -192,7 +204,7 @@ function chitView(chit) {
         h('button', { class: 'btn ghost small', onclick: () => addOrEditChit(chit) }, 'Edit'),
         h('button', { class: 'btn ghost danger small', onclick: () => deleteChit(chit) }, 'Delete'))),
     h('h1', {}, chit.name),
-    h('p', { class: 'sub' }, [`Payee: ${payeeName(db, payeeIdOf(chit))}`, chit.agent, `${chit.members} members`, cap(frequencyText(frequencyOf(chit))), `${money(installmentOf(chit))} per auction`].filter(Boolean).join(' · ')),
+    h('p', { class: 'sub' }, [`Owner: ${payeeName(db, ownerIdOf(chit))}`, `Payee: ${payeeName(db, payeeIdOf(chit))}`, chit.agent, `${chit.members} members`, cap(frequencyText(frequencyOf(chit))), `${money(installmentOf(chit))} per auction`].filter(Boolean).join(' · ')),
     h('div', { class: 'stats three' },
       stat('Paid', money(s.totalPaid)),
       stat('Received', money(s.totalPrize)),

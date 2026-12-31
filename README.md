@@ -108,12 +108,16 @@ what waiting earns after inflation. Off or 0 gives the plain numbers.
 ("Up to" when a bid is not entered yet, because the dividend will lower it), and what you already paid.
 **Home > Update next auction** jumps straight to the next auction whose bid is missing.
 
-### Payee
+### Owner and payee
 
-Every chit has a **Payee**: whose chit it is. The choices are Me (the default), Father, Wife, Mother, Sister and Brother.
-Pick it in the chit form. To use real names, open **Settings & sync > People (payees)**, type the new words and press
-**Save names** (empty = the original word, and two people can not share a name). The names are part of your data, so
-they travel with the Drive backup and the JSON export.
+Every chit has an **Owner** (who is in the chit) and a **Payee** (who pays for it). The choices are Me (the default),
+Father, Wife, Mother, Sister and Brother. When you create a chit, pick the owner: the payee follows it by itself, so
+one pick is usually enough. Change the payee yourself when someone else pays (it then stays as you set it). Older chits
+that had only one of the two use it for both.
+
+To use real names, open **Settings & sync > People**, type the new words and press **Save names** (empty = the original
+word, and two people can not share a name). The names are part of your data, so they travel with the Drive backup and the
+JSON export. The **Paid & received** page filters by payee.
 
 ### Paid & received
 

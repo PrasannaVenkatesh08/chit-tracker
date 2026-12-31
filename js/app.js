@@ -216,6 +216,7 @@ function chitView(chit) {
         h('button', { class: 'btn ghost small', onclick: () => addOrEditChit(chit) }, 'Edit'),
         h('button', { class: 'btn ghost danger small', onclick: () => deleteChit(chit) }, 'Delete'))),
     h('h1', {}, chit.name),
+    h('p', { class: 'chit-value' }, 'Total chit value ', h('strong', {}, money(chit.value))),
     h('p', { class: 'sub' }, [`Owner: ${payeeName(db, ownerIdOf(chit))}`, `Payee: ${payeeName(db, payeeIdOf(chit))}`, chit.agent, `${chit.members} members`, cap(frequencyText(frequencyOf(chit))), `${money(installmentOf(chit))} per auction`].filter(Boolean).join(' · ')),
     h('div', { class: 'stats three' },
       stat('Paid', money(s.totalPaid)),

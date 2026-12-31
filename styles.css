@@ -31,6 +31,8 @@ ul { list-style: none; margin: 0; padding: 0; }
 small, .sub, .hint, .empty { color: var(--muted); }
 .sub { margin: 0; }
 .sub.small { font-size: .85rem; margin-top: 8px; }
+.chit-value { margin: 2px 0 6px; font-size: 1.05rem; color: var(--muted); }
+.chit-value strong { color: var(--fg); font-size: 1.25rem; }
 .hint { font-size: .85rem; }
 .notes { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; white-space: pre-wrap; margin-top: 12px; }
 :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }

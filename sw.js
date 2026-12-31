@@ -4,7 +4,7 @@ const VERSION = 'v4';
 const CACHE = `chit-tracker-${VERSION}`;
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
-  'js/app.js', 'js/calc.js', 'js/decision.js', 'js/decision-view.js', 'js/dom.js',
+  'js/app.js', 'js/calc.js', 'js/config.js', 'js/decision.js', 'js/decision-view.js', 'js/dom.js',
   'js/drive.js', 'js/settings-view.js', 'js/store.js', 'js/version.js', 'js/update.js',
   'icons/icon-192.png', 'icons/apple-touch-icon.png',
 ];

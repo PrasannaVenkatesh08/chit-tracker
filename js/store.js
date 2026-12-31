@@ -1,4 +1,5 @@
 // Local persistence. Data lives in localStorage; Drive is only a backup/sync target.
+import { GOOGLE_CLIENT_ID } from './config.js';
 const DATA_KEY = 'chit-tracker.data.v2';
 const CLIENT_ID_KEY = 'chit-tracker.googleClientId';
 
@@ -30,7 +31,8 @@ export function replaceAll(doc) {
   return doc;
 }
 
-export const getClientId = () => localStorage.getItem(CLIENT_ID_KEY) ?? '';
+// What you typed on this device wins; otherwise the ID published in js/config.js.
+export const getClientId = () => localStorage.getItem(CLIENT_ID_KEY) || GOOGLE_CLIENT_ID;
 export const setClientId = (id) => localStorage.setItem(CLIENT_ID_KEY, id.trim());
 
 // Tax slab (percent) used by the "Should I take it?" screen. null = tax switched off.

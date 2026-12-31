@@ -30,6 +30,8 @@ The repo contains only code. Your financial data never goes in git, it stays on 
 4. **Credentials > Create credentials > OAuth client ID > Web application**.
    Under *Authorised JavaScript origins* add `https://prasannavenkatesh08.github.io`.
 5. Copy the Client ID, then open the app, go to **Settings & sync**, paste it, and tap **Back up to Drive**.
+   Tip: instead of typing it on every device, paste it once into `js/config.js` (`GOOGLE_CLIENT_ID`), commit and push.
+   A Client ID is public by design; never commit a client *secret* (the web app does not need one).
 
 The app only asks for the `drive.appdata` scope. It can't see any of your other Drive files.
 

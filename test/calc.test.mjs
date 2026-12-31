@@ -449,7 +449,7 @@ test('rows tell whether an auction is before you took the chit (no dividend afte
 });
 
 // ---- tax: slab + surcharge (from 50 lakh a year) + cess ----
-const { effectiveTaxRate, surchargeRate, LAKH } = await import('../js/tax.js');
+const { effectiveTaxRate, surchargeRate, taxBreakdown, LAKH } = await import('../js/tax.js');
 
 test('surcharge starts at 50 lakh a year and steps up, capped at 25%', () => {
   assert.deepEqual([0, 49 * LAKH, 50 * LAKH, 99 * LAKH, 100 * LAKH, 199 * LAKH, 200 * LAKH, 900 * LAKH].map(surchargeRate),
@@ -706,4 +706,16 @@ test('break-even range still brackets the trend break-even', () => {
   const { low, high } = breakEvenRange(shrinking(), 2, 180000);
   const mid = breakEvenRate(shrinking(), 2, 180000);
   assert.ok(low < mid && mid < high, `${low} < ${mid} < ${high}`);
+});
+
+test('taxBreakdown: on 100 rupees of interest, 30% slab, 60 lakh income, 4% cess', () => {
+  const b = taxBreakdown({ slab: 30, income: 60 * LAKH, cess: 4 });
+  near(b.tax, 30, 1e-9);
+  near(b.surcharge, 3, 1e-9);        // 10% OF THE TAX (not of the interest)
+  near(b.cess, 1.32, 1e-9);          // 4% of (30 + 3)
+  near(b.total, 34.32, 1e-9);
+  const low = taxBreakdown({ slab: 30, income: 20 * LAKH });
+  assert.equal(low.surcharge, 0);
+  near(low.total, 31.2, 1e-9);       // 30 + 4% cess
+  near(effectiveTaxRate({ slab: 30, income: 60 * LAKH }), b.total / 100, 1e-12);
 });

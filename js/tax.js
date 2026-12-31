@@ -10,10 +10,17 @@ const SURCHARGE = [[200 * LAKH, 0.25], [100 * LAKH, 0.15], [50 * LAKH, 0.10]];
 export const surchargeRate = (income) => SURCHARGE.find(([from]) => (income ?? 0) >= from)?.[1] ?? 0;
 
 /**
- * Tax fraction to apply on interest (0.3432 = 34.32%).
- * slab: percent (30), income: yearly rupees or null, cess: percent of the tax.
+ * The tax on 100 rupees of interest, step by step (so the screen can show how the rate is built):
+ * { tax (slab), surchargeRate, surcharge, cessRate, cess, total }. Surcharge is a % OF THE TAX; cess is a % of tax + surcharge.
+ * slab: percent (30), income: yearly rupees or null, cess: percent.
  */
-export function effectiveTaxRate({ slab, income = null, cess = DEFAULT_CESS }) {
-  const rate = (slab / 100) * (1 + surchargeRate(income)) * (1 + Math.max(0, cess) / 100);
-  return Math.min(0.99, rate);
+export function taxBreakdown({ slab, income = null, cess = DEFAULT_CESS }) {
+  const rate = surchargeRate(income);
+  const surcharge = slab * rate;
+  const cessRate = Math.max(0, cess);
+  const cessAmount = ((slab + surcharge) * cessRate) / 100;
+  return { tax: slab, surchargeRate: rate, surcharge, cessRate, cess: cessAmount, total: slab + surcharge + cessAmount };
 }
+
+/** Tax fraction to apply on interest (0.3432 = 34.32%). */
+export const effectiveTaxRate = (parts) => Math.min(0.99, taxBreakdown(parts).total / 100);

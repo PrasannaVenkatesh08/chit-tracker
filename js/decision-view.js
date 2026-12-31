@@ -3,7 +3,7 @@ import { analyze, compareAuctions, burden, bidTrend, RATES, DIVIDEND_SPREAD } fr
 import { burdenChart } from './charts.js';
 import { summarize, bidOf, dueDate } from './calc.js';
 import { getTaxSlab, setTaxSlab, getTaxExtra, setTaxExtra, getInflation, setInflation } from './store.js';
-import { effectiveTaxRate, surchargeRate, LAKH } from './tax.js';
+import { effectiveTaxRate, taxBreakdown, LAKH } from './tax.js';
 
 export const TAX_SLABS = [5, 10, 15, 20, 30];
 const percentText = (fraction) => `${Number((fraction * 100).toFixed(2))}%`;
@@ -190,19 +190,30 @@ export function decisionCard(chit) {
   const extra = getTaxExtra();
   const income = h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', placeholder: 'e.g. 60', value: extra.income ? extra.income / LAKH : '' });
   const cess = h('input', { type: 'number', min: 0, max: 20, step: 'any', inputmode: 'decimal', value: extra.cess });
-  const taxRate = h('output', { class: 'readout' });
+  const taxSteps = h('div', { class: 'tax-steps', 'aria-live': 'polite' });
   const taxBox = h('div', { hidden: !taxOn.checked },
     h('label', { class: 'field' }, 'Tax slab', slab),
     h('label', { class: 'field' }, 'Annual income (₹ lakh)', income),
     h('label', { class: 'field' }, 'Cess & education (%)', cess),
-    h('label', { class: 'field' }, 'Tax rate', taxRate));
+    taxSteps,
+    h('details', { class: 'adv' },
+      h('summary', {}, 'What are surcharge and cess?'),
+      h('p', { class: 'hint' }, 'Slab: the income tax rate on your interest. Surcharge: extra tax, charged as a % of that tax, only when your yearly income is 50 lakh or more (10% from 50 lakh, 15% from 1 crore, 25% from 2 crore). Cess: the 4% Health & Education cess, charged on the tax plus the surcharge, for everyone. This tax is only on the interest your money earns, not on the chit money.')));
   const incomeRupees = () => (income.value === '' ? null : Number(income.value) * LAKH);
   const cessPercent = () => (cess.value === '' ? 0 : Number(cess.value));
   const taxParts = () => ({ slab: Number(slab.value), income: incomeRupees(), cess: cessPercent() });
   const taxFraction = () => (taxOn.checked ? effectiveTaxRate(taxParts()) : 0);
+  /** The tax rate built up step by step, on 100 rupees of interest. */
   const showTaxRate = () => {
-    const { income: inc } = taxParts();
-    taxRate.value = `Surcharge ${Math.round(surchargeRate(inc) * 100)}% · ${percentText(effectiveTaxRate(taxParts()))}`;
+    const b = taxBreakdown(taxParts());
+    const rupees = (n) => `₹${n.toFixed(2)}`;
+    taxSteps.replaceChildren(
+      h('p', { class: 'hint' }, 'On every ₹100 of interest you earn:'),
+      line(`Income tax (${b.tax}% slab)`, rupees(b.tax)),
+      line(b.surchargeRate ? `+ Surcharge (${Math.round(b.surchargeRate * 100)}% of that tax)` : '+ Surcharge (income is under 50 lakh)', rupees(b.surcharge)),
+      line(`+ Cess (${b.cessRate}% of tax + surcharge)`, rupees(b.cess)),
+      line(`= Total tax (${percentText(b.total / 100)})`, rupees(b.total), 'total'),
+      h('p', { class: 'hint' }, `You keep ${rupees(100 - b.total)} of every ₹100.`));
   };
   const infl = getInflation();
   const inflOn = h('input', { type: 'checkbox', checked: infl.on });

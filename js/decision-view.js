@@ -1,9 +1,11 @@
 import { h, money, pct, fmtDate } from './dom.js';
 import { analyze, compareAuctions, RATES } from './decision.js';
 import { summarize, bidOf, dueDate } from './calc.js';
-import { getTaxSlab, setTaxSlab } from './store.js';
+import { getTaxSlab, setTaxSlab, getTaxExtra, setTaxExtra } from './store.js';
+import { effectiveTaxRate, surchargeRate, LAKH } from './tax.js';
 
 export const TAX_SLABS = [5, 10, 15, 20, 30];
+const percentText = (fraction) => `${Number((fraction * 100).toFixed(2))}%`;
 
 const dash = (n) => (n ? money(n) : '-');
 
@@ -86,7 +88,7 @@ function interestSection(chit, bid, a) {
   const how = a.mode === 'simple'
     ? `Interest = ${money(bid)} × rate × ${years} years: the same amount every year.`
     : 'Interest is added every year, so later years earn interest on interest.';
-  const taxNote = a.tax > 0 ? ` (after ${Math.round(a.tax * 100)}% tax on interest)` : '';
+  const taxNote = a.tax > 0 ? ` (after ${percentText(a.tax)} tax on interest)` : '';
   return h('section', { class: 'interest' },
     h('h3', {}, `${MODE_TITLE[a.mode]}${taxNote}`),
     h('p', { class: 'hint' }, `Final profit if you invest the ${money(bid)} for ${a.months} months. ${how}`),
@@ -95,7 +97,7 @@ function interestSection(chit, bid, a) {
 }
 
 const profitHint = (a) => h('p', { class: 'hint' },
-  `Final profit = money you get back − money you pay in total.${a.tax > 0 ? ' Tax is taken off the interest your invested money earns, at your slab rate; waiting has no interest, so no tax.' : ''} The better choice is the one with the bigger profit.`);
+  `Final profit = money you get back − money you pay in total.${a.tax > 0 ? ' Tax is taken off the interest your invested money earns, at your tax rate; waiting has no interest, so no tax.' : ''} The better choice is the one with the bigger profit.`);
 
 /** Everything else, tucked away. */
 function moreDetails(chit, t, bid, si, a) {
@@ -146,8 +148,23 @@ export function decisionCard(chit) {
   const out = h('div', { 'aria-live': 'polite' });
   const taxOn = h('input', { type: 'checkbox', checked: getTaxSlab() != null });
   const slab = h('select', {}, TAX_SLABS.map((n) => h('option', { value: n, selected: n === (getTaxSlab() ?? 30) }, `${n}%`)));
-  const slabField = h('label', { class: 'field', hidden: !taxOn.checked }, 'Your income tax slab', slab);
-  const taxFraction = () => (taxOn.checked ? Number(slab.value) / 100 : 0);
+  const extra = getTaxExtra();
+  const income = h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', placeholder: 'e.g. 60', value: extra.income ? extra.income / LAKH : '' });
+  const cess = h('input', { type: 'number', min: 0, max: 20, step: 'any', inputmode: 'decimal', value: extra.cess });
+  const taxRate = h('output', { class: 'readout' });
+  const taxBox = h('div', { hidden: !taxOn.checked },
+    h('label', { class: 'field' }, 'Tax slab', slab),
+    h('label', { class: 'field' }, 'Annual income (₹ lakh)', income),
+    h('label', { class: 'field' }, 'Cess & education (%)', cess),
+    h('label', { class: 'field' }, 'Tax rate', taxRate));
+  const incomeRupees = () => (income.value === '' ? null : Number(income.value) * LAKH);
+  const cessPercent = () => (cess.value === '' ? 0 : Number(cess.value));
+  const taxParts = () => ({ slab: Number(slab.value), income: incomeRupees(), cess: cessPercent() });
+  const taxFraction = () => (taxOn.checked ? effectiveTaxRate(taxParts()) : 0);
+  const showTaxRate = () => {
+    const { income: inc } = taxParts();
+    taxRate.value = `Surcharge ${Math.round(surchargeRate(inc) * 100)}% · ${percentText(effectiveTaxRate(taxParts()))}`;
+  };
   const saved = remembered.get(chit.id);
   if (saved) { auction.value = saved.auction; later.value = saved.later; }
 
@@ -167,11 +184,16 @@ export function decisionCard(chit) {
 
   auction.addEventListener('change', () => { bid.value = bidOf(chit, Number(auction.value)) ?? ''; update(); });
   [bid, later].forEach((el) => el.addEventListener('input', update));
-  [taxOn, slab].forEach((el) => el.addEventListener('change', () => {
-    slabField.hidden = !taxOn.checked;
+  const saveTax = () => {
+    taxBox.hidden = !taxOn.checked;
     setTaxSlab(taxOn.checked ? Number(slab.value) : null);
+    setTaxExtra({ income: incomeRupees(), cess: cessPercent() });
+    showTaxRate();
     update();
-  }));
+  };
+  [taxOn, slab].forEach((el) => el.addEventListener('change', saveTax));
+  [income, cess].forEach((el) => el.addEventListener('input', saveTax));
+  showTaxRate();
   bid.value = saved?.bid ?? bidOf(chit, Number(auction.value)) ?? '';
   update();
 
@@ -180,7 +202,7 @@ export function decisionCard(chit) {
       h('label', { class: 'field' }, 'Which auction?', auction),
       h('label', { class: 'field' }, 'Lowest bid in that auction (₹)', bid),
       h('label', { class: 'field check' }, taxOn, 'Include income tax'),
-      slabField,
+      taxBox,
       h('details', { class: 'adv' },
         h('summary', {}, 'Change assumptions'),
         h('label', { class: 'field' }, 'Dividend per person in other auctions (₹)', later),

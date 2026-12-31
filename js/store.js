@@ -1,5 +1,6 @@
 // Local persistence. Data lives in localStorage; Drive is only a backup/sync target.
 import { GOOGLE_CLIENTS } from './config.js';
+import { DEFAULT_CESS } from './tax.js';
 const DATA_KEY = 'chit-tracker.data.v2';
 
 const fresh = () => ({ version: 2, updatedAt: 0, chits: [] });
@@ -73,6 +74,21 @@ export const getTaxSlab = () => {
   return n > 0 && n < 100 ? n : null;
 };
 export const setTaxSlab = (slab) => (slab ? localStorage.setItem(TAX_KEY, String(slab)) : localStorage.removeItem(TAX_KEY));
+
+// Yearly income in rupees (null = not given) and cess percent, for the surcharge and cess on top of the slab.
+const TAX_EXTRA_KEY = 'chit-tracker.taxExtra';
+export function getTaxExtra() {
+  try {
+    const x = JSON.parse(localStorage.getItem(TAX_EXTRA_KEY)) ?? {};
+    return {
+      income: typeof x.income === 'number' && x.income > 0 ? x.income : null,
+      cess: typeof x.cess === 'number' && x.cess >= 0 ? x.cess : DEFAULT_CESS,
+    };
+  } catch {
+    return { income: null, cess: DEFAULT_CESS };
+  }
+}
+export const setTaxExtra = ({ income, cess }) => localStorage.setItem(TAX_EXTRA_KEY, JSON.stringify({ income, cess }));
 
 export const newId = () => crypto.randomUUID();
 

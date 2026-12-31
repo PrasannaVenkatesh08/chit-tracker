@@ -395,3 +395,36 @@ test('rows tell whether an auction is before you took the chit (no dividend afte
   assert.equal(rs[3].myDividend, 0);
   assert.equal(rows(fifty({}))[3].beforeTaking, true);          // nothing decided yet
 });
+
+// ---- tax: slab + surcharge (from 50 lakh a year) + cess ----
+const { effectiveTaxRate, surchargeRate, LAKH } = await import('../js/tax.js');
+
+test('surcharge starts at 50 lakh a year and steps up, capped at 25%', () => {
+  assert.deepEqual([0, 49 * LAKH, 50 * LAKH, 99 * LAKH, 100 * LAKH, 199 * LAKH, 200 * LAKH, 900 * LAKH].map(surchargeRate),
+    [0, 0, 0.10, 0.10, 0.15, 0.15, 0.25, 0.25]);
+  assert.equal(surchargeRate(null), 0);
+});
+
+test('effective tax = slab x (1 + surcharge) x (1 + cess)', () => {
+  near(effectiveTaxRate({ slab: 30, income: 40 * LAKH }), 0.312, 1e-9);                 // cess only
+  near(effectiveTaxRate({ slab: 30 }), 0.312, 1e-9);                                    // no income given
+  near(effectiveTaxRate({ slab: 30, income: 60 * LAKH }), 0.3432, 1e-9);                // 10% surcharge + 4% cess
+  near(effectiveTaxRate({ slab: 30, income: 150 * LAKH }), 0.3588, 1e-9);
+  near(effectiveTaxRate({ slab: 30, income: 300 * LAKH }), 0.39, 1e-9);
+  near(effectiveTaxRate({ slab: 30, income: 60 * LAKH, cess: 0 }), 0.33, 1e-9);         // cess box set to 0
+  assert.ok(effectiveTaxRate({ slab: 30, cess: 9999 }) < 1);                            // never above 100%
+});
+
+test('a higher effective rate takes more tax off the interest', () => {
+  const at = (tax) => analyze(big(), 2, 520000, { tax }).byRate.find((x) => x.rate === 8).taxDue;
+  near(at(0.3432) / at(0.312), 0.3432 / 0.312, 1e-9);
+});
+
+test('tax extras are remembered, with safe defaults', () => {
+  memory.clear();
+  assert.deepEqual(accounts.getTaxExtra(), { income: null, cess: 4 });
+  accounts.setTaxExtra({ income: 6000000, cess: 0 });
+  assert.deepEqual(accounts.getTaxExtra(), { income: 6000000, cess: 0 });
+  memory.set('chit-tracker.taxExtra', 'not json');
+  assert.deepEqual(accounts.getTaxExtra(), { income: null, cess: 4 });
+});

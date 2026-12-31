@@ -87,6 +87,13 @@ Tap an auction card. Fields: **Date**, **Bid value**, **Winner** (Someone else /
   auctions follow the shift unless you untick **Move later auctions**. Empty it to go back to the schedule.
 - **Winner** starts as Someone else and is saved once a bid is entered (or you pick Me).
 
+### Tax on the invested bid
+
+In **Should I take it?** tick **Include income tax**. Boxes: **Tax slab**, **Annual income (lakh)**, **Cess & education (%)**
+(4 by default). Effective rate = slab x (1 + surcharge) x (1 + cess). Surcharge applies from 50 lakh a year:
+10% (50 lakh+), 15% (1 crore+), 25% (2 crore+, the new-regime cap). Leave income empty for no surcharge;
+set cess to 0 to leave it out. Marginal relief is not modelled.
+
 ### Month by month
 
 **Month by month** (side menu) groups every chit by calendar month: which chits fall due, how much each month needs

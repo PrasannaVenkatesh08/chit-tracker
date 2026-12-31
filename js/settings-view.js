@@ -44,6 +44,7 @@ export function settingsView(db, onReplace) {
     h('p', { class: 'sub' }, `Local data last saved: ${db.updatedAt ? new Date(db.updatedAt).toLocaleString() : 'never'}`),
     h('h2', {}, 'Google Drive'),
     h('label', { class: 'field' }, 'Google OAuth Client ID', clientId),
+    h('p', { class: 'hint' }, `Error 401 invalid_client? In Google Cloud, add exactly this under Authorized JavaScript origins (client type must be Web application): ${location.origin}`),
     h('p', { class: 'hint' }, 'Setup steps are in the README. Data is saved in a hidden app folder in your Drive. Tip: paste the ID into js/config.js once and every device picks it up by itself.'),
     h('div', { class: 'row' },
       h('button', { class: 'btn primary', onclick: backup }, 'Back up to Drive'),

@@ -54,7 +54,7 @@ const monthRows = (rep) => rep.months.map((m) => [
 const sumRow = (label, rep) => [label, money(rep.paid), money(rep.toPay), money(rep.received)];
 const personRow = (label, r) => [label, money(r.chitValue), money(r.paid), money(r.toPay), money(r.received)];
 
-/** Expenses: money paid and received over a period, for everyone or one payee, with charts. */
+/** Chit payments: money paid and received over a period, for everyone or one payee, with charts. */
 export function reportView(db, rerender) {
   const people = payeeList(db);
   const names = Object.fromEntries(people.map((p) => [p.id, p.name]));
@@ -69,7 +69,7 @@ export function reportView(db, rerender) {
   const setDate = (key) => (e) => { choice.custom = { ...choice.custom, [key]: e.target.value }; rerender(); };
 
   return h('section', {},
-    h('h1', {}, 'Expenses'),
+    h('h1', {}, 'Chit payments'),
     h('p', { class: 'sub' }, 'How much you paid into your chits, and how much came back, for any period.'),
     db.chits.length === 0 && h('div', { class: 'empty-card' }, h('strong', {}, 'No chits yet'), h('p', {}, 'Add a chit to see what you pay and receive.')),
 

@@ -1,4 +1,4 @@
-// Small SVG charts for the Expenses page. No chart library: the app stays tiny and works offline.
+// Small SVG charts for the Chit Payments and Expenses pages. No chart library: the app stays tiny and works offline.
 // Colours come from CSS classes (bar-paid, bar-topay, bar-received) so light and dark mode both work, and the
 // numbers are always also in the tables on the page (a chart is a picture, the table is the exact answer).
 import { h, money, monthName } from './dom.js';

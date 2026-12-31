@@ -258,6 +258,45 @@ export function breakEvenBid(chit, t, annual, opts = {}) {
   return hi;
 }
 
+/**
+ * What auction t is likely to close at, before you know it: the discounts of the other recorded auctions are carried
+ * forward (the trend, or their average when there are fewer than 3 or the trend is switched off). The range is the usual
+ * +/- DIVIDEND_SPREAD around that discount. A recorded bid is exact (low = high). null when nothing is recorded yet.
+ */
+export function expectedBid(chit, t, opts = {}) {
+  const { members: N, value: V } = chit;
+  const real = knownDividend(chit, t);
+  if (real) { const bid = V - real.value * (N - t); return { recorded: true, bid, low: bid, high: bid, method: 'recorded', sampleSize: 1 }; }
+  const known = [];
+  for (let m = 2; m < N; m++) {
+    const k = knownDividend(chit, m);
+    if (k) known.push({ m, dividend: k.value, discount: k.value * (N - m) });
+  }
+  if (!known.length) return null;
+  const trend = opts.trend === false ? null : discountTrend(known);
+  const discount = trend ? trend(t) : mean(known.map((k) => k.dividend)) * (N - t);
+  const bidFor = (factor) => Math.min(V, Math.max(0, V - discount * factor));
+  return { recorded: false, bid: bidFor(1), low: bidFor(1 + DIVIDEND_SPREAD), high: bidFor(1 - DIVIDEND_SPREAD), method: trend ? 'trend' : 'average', sampleSize: known.length };
+}
+
+/** The rates the guide quotes the lowest bid worth taking for: earning more makes taking early easier, so 12% gives the lower bid. */
+export const GUIDE_RATES = { fast: 0.12, slow: 0.08 };
+
+/**
+ * The bid range at a glance: the likely winning bid (expectedBid), the lowest bid worth taking (breakEvenBid, null = never),
+ * and a verdict: 'worth' (even the low end of the likely bid clears the lowest worth taking at 8%), 'not' (even the high end
+ * misses it at 12%), otherwise 'close'. verdict is null when there is nothing to compare.
+ */
+export function bidGuide(chit, t, opts = {}) {
+  const expected = expectedBid(chit, t, opts);
+  const minFast = breakEvenBid(chit, t, GUIDE_RATES.fast, opts);
+  const minSlow = breakEvenBid(chit, t, GUIDE_RATES.slow, opts);
+  const need = (m) => m ?? Infinity;
+  let verdict = null;
+  if (expected) verdict = expected.low >= need(minSlow) ? 'worth' : expected.high < need(minFast) ? 'not' : 'close';
+  return { expected, minFast, minSlow, verdict };
+}
+
 /** Everything the card shows for one auction and bid. opts: { futureDividend, trend, tax, inflation, mode: 'simple' | 'compound' } */
 export function analyze(chit, t, bid, opts = {}) {
   const { members: N, value: V } = chit;

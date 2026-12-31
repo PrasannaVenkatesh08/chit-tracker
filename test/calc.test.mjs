@@ -826,3 +826,41 @@ test('report: total chit value, per payee, counts each chit once and only chits 
   assert.equal(periodReport(chits, { from: '2025-01-01', to: '2025-12-31', payee: 'father' }).chitValue, 100000);
   assert.equal(periodReport(chits, { from: '2025-03-01', to: '2025-03-31' }).chitValue, 600000);   // a monthly chit has an auction every month
 });
+
+// ---- bid guide: the likely winning bid and the lowest bid worth taking ----
+const { expectedBid, bidGuide } = await import('../js/decision.js');
+const guideChit = (bids) => ({ value: 200000, members: 10, startDate: '2026-01-05', frequency: 1, entries: Object.fromEntries(Object.entries(bids).map(([m, bid]) => [m, { bid, winner: 'other' }])) });
+
+test('expectedBid: nothing recorded = null; a recorded bid is exact', () => {
+  assert.equal(expectedBid(guideChit({}), 4), null);
+  assert.deepEqual(expectedBid(guideChit({ 4: 184000 }), 4), { recorded: true, bid: 184000, low: 184000, high: 184000, method: 'recorded', sampleSize: 1 });
+});
+
+test('expectedBid: fewer than 3 bids use the average dividend', () => {
+  const e = expectedBid(guideChit({ 2: 180000, 3: 182000 }), 4);
+  assert.equal(e.method, 'average');
+  near(e.bid, 200000 - ((2500 + 18000 / 7) / 2) * 6, 1);            // average dividend x auctions left
+  assert.ok(e.low < e.bid && e.bid < e.high);
+});
+
+test('expectedBid: 3+ bids follow the discount trend, with a +/-25% range of the discount', () => {
+  // discounts 20000, 18000, 16200 (10% smaller each auction): auction 5 should be 14580
+  const chit = guideChit({ 2: 180000, 3: 182000, 4: 183800 });
+  const e = expectedBid(chit, 5);
+  assert.equal(e.method, 'trend');
+  near(e.bid, 200000 - 14580, 1);
+  near(e.low, 200000 - 14580 * 1.25, 1);
+  near(e.high, 200000 - 14580 * 0.75, 1);
+  assert.equal(expectedBid(chit, 5, { trend: false }).method, 'average');   // trend switched off
+});
+
+test('bidGuide: verdict compares the likely bid range with the lowest bid worth taking', () => {
+  const chit = guideChit({ 2: 180000, 3: 182000, 4: 183800 });
+  const g = bidGuide(chit, 5);
+  assert.ok(g.minFast <= g.minSlow, 'earning more can only lower the bid worth taking');
+  const need = (m) => m ?? Infinity;                                       // null = taking never beats waiting at that rate
+  assert.equal(g.verdict, g.expected.low >= need(g.minSlow) ? 'worth' : g.expected.high < need(g.minFast) ? 'not' : 'close');
+  assert.equal(bidGuide(guideChit({ 5: 199000 }), 5).verdict, 'worth');   // hardly any discount: obviously worth taking
+  assert.equal(bidGuide(guideChit({ 5: 90000 }), 5).verdict, 'not');      // a huge discount: not worth it
+  assert.equal(bidGuide(guideChit({}), 5).verdict, null);                 // nothing to compare
+});

@@ -275,3 +275,9 @@ table.nums th + th, table.nums td + td { text-align: right; white-space: nowrap;
 .catch-up { background: var(--warn); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 12px 0; }
 .catch-up p { margin: 0 0 10px; }
 .catch-up .btn { width: 100%; }
+
+/* the bid range shown under the bid box */
+.bid-guide { margin: 4px 0 12px; }
+.guide-verdict { margin: 8px 0; font-weight: 600; }
+.guide-verdict.good { color: var(--good); }
+.guide-verdict.bad { color: var(--bad); }

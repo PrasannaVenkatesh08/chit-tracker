@@ -1,5 +1,5 @@
 import { h, money, pct, fmtDate, monthName, line, table } from './dom.js';
-import { analyze, compareAuctions, burden, bidTrend, withOtherChits, burdenPeaks, RATES, DIVIDEND_SPREAD } from './decision.js';
+import { analyze, compareAuctions, burden, bidTrend, bidGuide, GUIDE_RATES, withOtherChits, burdenPeaks, RATES, DIVIDEND_SPREAD } from './decision.js';
 import { burdenChart } from './charts.js';
 import { summarize, bidOf, dueDate, requiredByMonth, trackFromOf } from './calc.js';
 import { getTaxSlab, setTaxSlab, getTaxExtra, setTaxExtra, getInflation, setInflation } from './store.js';
@@ -168,6 +168,33 @@ function moreDetails(chit, t, bid, si, a) {
     h('p', { class: 'hint' }, `Assumes every person who has not taken the chit gets about ${money(a.assumedDividend)} (${a.assumedSource}) at an auction without a recorded bid, so the likely bid goes up as fewer people share it. Real recorded bids replace this.`));
 }
 
+const VERDICTS = {
+  worth: ['good', 'Likely worth taking: even the low end of the likely winning bid is above the lowest bid worth taking.'],
+  not: ['bad', 'Likely not worth taking: the likely winning bid is below the lowest bid worth taking, even if you earn 12% a year.'],
+  close: ['', 'A close call: the likely winning bid overlaps the lowest bid worth taking. Type the real bid below once you know it.'],
+};
+
+/** The bid range for one auction, shown under the bid box before anything is typed. */
+function bidGuideBox(chit, t, opts) {
+  const g = bidGuide(chit, t, opts);
+  const min = (m) => (m === null ? 'never' : m === 0 ? 'any bid' : money(m));
+  const [fast, slow] = [Math.round(GUIDE_RATES.fast * 100), Math.round(GUIDE_RATES.slow * 100)];
+  const worth = g.minFast === null && g.minSlow === null ? 'no bid is worth it'
+    : g.minFast === g.minSlow ? min(g.minFast) : `${min(g.minFast)} at ${fast}%, ${min(g.minSlow)} at ${slow}%`;
+  const e = g.expected;
+  const source = !e ? '' : e.recorded ? 'This auction already has a recorded bid.'
+    : `Worked out from the ${e.method === 'trend' ? 'bid trend' : 'average'} of ${e.sampleSize} recorded auction${e.sampleSize === 1 ? '' : 's'}; best guess ${money(e.bid)}, give or take ${Math.round(DIVIDEND_SPREAD * 100)}% of the discount.`;
+  const [tone, verdict] = VERDICTS[g.verdict] ?? [];
+  return h('div', { class: 'box bid-guide' },
+    h('h4', {}, `Bid guide · Auction ${t}`),
+    e ? line(e.recorded ? 'Winning bid (recorded)' : 'Likely winning bid', e.recorded ? money(e.bid) : `${money(e.low)} to ${money(e.high)}`)
+      : h('p', { class: 'hint' }, 'Record the bids of a few auctions (3 or more gives a trend) to see the likely winning bid.'),
+    line('Lowest bid worth taking', worth),
+    h('p', { class: 'hint' }, `Worth taking = taking beats waiting, if the bid you receive can earn ${slow}% to ${fast}% a year. ${source}`),
+    verdict && h('p', { class: `guide-verdict ${tone}`, role: 'status' }, verdict),
+    h('p', { class: 'hint' }, 'The lowest bid wins an auction. To win you must bid at or below the winning bid; to be worth it, at or above the lowest bid worth taking.'));
+}
+
 /** The last section: the bids behind the dividends, how the discount is moving, and how the calculation used it. */
 function bidTrendNote(chit, t, bid, a, opts) {
   const trend = bidTrend(chit, t, bid, opts);
@@ -213,6 +240,7 @@ export function decisionCard(chit, otherChits = []) {
   const bid = h('input', { type: 'number', min: 0, max: chit.value, step: 'any', inputmode: 'decimal', placeholder: `e.g. ${Math.round(chit.value * 0.9)}` });
   const later = h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', placeholder: 'average of the known ones' });
   const out = h('div', { 'aria-live': 'polite' });
+  const guide = h('div', {});
   const taxOn = h('input', { type: 'checkbox', checked: getTaxSlab() != null });
   const slab = h('select', {}, TAX_SLABS.map((n) => h('option', { value: n, selected: n === (getTaxSlab() ?? 30) }, `${n}%`)));
   const extra = getTaxExtra();
@@ -257,11 +285,12 @@ export function decisionCard(chit, otherChits = []) {
     const t = Number(auction.value);
     const b = Number(bid.value);
     remembered.set(chit.id, { auction: auction.value, bid: bid.value, later: later.value, trend: trendOn.checked });
+    const opts = { tax: taxFraction(), inflation: inflationFraction(), trend: trendOn.checked, ...(later.value.trim() === '' ? {} : { futureDividend: Number(later.value) }) };
+    guide.replaceChildren(bidGuideBox(chit, t, opts));                       // needs no typed bid
     if (bid.value === '' || b < 0 || b > chit.value) {
       out.replaceChildren(h('p', { class: 'hint' }, 'Type the lowest bid of this auction to see the answer.'));
       return;
     }
-    const opts = { tax: taxFraction(), inflation: inflationFraction(), trend: trendOn.checked, ...(later.value.trim() === '' ? {} : { futureDividend: Number(later.value) }) };
     const si = analyze(chit, t, b, { ...opts, mode: 'simple' });
     const ci = analyze(chit, t, b, { ...opts, mode: 'compound' });
     out.replaceChildren(
@@ -297,6 +326,7 @@ export function decisionCard(chit, otherChits = []) {
     h('div', { class: 'inputs' },
       h('label', { class: 'field' }, 'Which auction?', auction),
       h('label', { class: 'field' }, 'Lowest bid in that auction (₹)', bid),
+      guide,
       h('label', { class: 'field check' }, taxOn, 'Include income tax'),
       taxBox,
       h('label', { class: 'field check' }, inflOn, 'Include inflation'),

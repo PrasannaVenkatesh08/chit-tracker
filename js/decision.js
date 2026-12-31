@@ -76,6 +76,21 @@ export function schedule(chit, t, bid, opts = {}) {
   return { rows, plan };
 }
 
+/**
+ * What taking at auction t does to what you pay each auction. Looks at auctions t .. N-1 (the last auction costs the same
+ * either way). installment = what you pay each time once you have taken it; wait* = what a waiter pays in the same
+ * auctions (installment minus that auction's dividend); extra* = the difference, per auction and in total.
+ */
+export function burden(rows, t) {
+  const from = rows.filter((r) => r.m >= t && r.m < rows.length);
+  const extra = from.map((r) => r.takePay - r.waitPay);
+  return {
+    installment: rows[t - 1].takePay,
+    waitMin: Math.min(...from.map((r) => r.waitPay)), waitMax: Math.max(...from.map((r) => r.waitPay)),
+    extraAvg: mean(extra), extraMax: Math.max(...extra), extraTotal: extra.reduce((s, x) => s + x, 0),
+  };
+}
+
 const net = (r, path) => r[`${path}Get`] - r[`${path}Pay`];
 const total = (rows, key) => rows.reduce((s, r) => s + r[key], 0);
 const yearsLeft = (chit, t) => ((chit.members - t) * frequencyOf(chit)) / 12;

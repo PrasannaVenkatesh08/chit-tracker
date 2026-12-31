@@ -42,43 +42,66 @@ const roomForChart = () => Math.max(300, Math.min(760, window.innerWidth - (wind
 
 const monthShort = (key) => new Date(`${key}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 
-const legend = () => h('ul', { class: 'legend' }, KINDS.map((k) => h('li', {}, h('span', { class: `swatch ${k.bar}` }), k.label)));
+const legend = (series) => h('ul', { class: 'legend' }, series.map((s) => h('li', {}, h('span', { class: `swatch ${s.bar}` }), s.label)));
 
-const frame = (label, drawing, wide) => h('figure', { class: 'chart' },
+const frame = (label, drawing, series, wide) => h('figure', { class: 'chart' },
   h('div', { class: wide ? 'chart-scroll' : null }, drawing),
-  legend(),
+  legend(series),
   h('figcaption', { class: 'hint' }, label));
 
-/** Paid, still-to-pay and received bars for every month. months: [{ key: '2026-03', paid, toPay, received }] */
-export function monthChart(months) {
+/**
+ * Bars side by side for every group, on a rupee axis that starts at 0. A chart wider than the screen scrolls sideways.
+ * groups: [{ label (x axis), name (tooltip), values: { [series.key]: rupees } }]; series: [{ key, label, bar (css class) }].
+ */
+function groupedBars({ groups, series, ariaLabel, caption, minGroup = 56 }) {
   const height = 230;
   const [left, right, top, bottom] = [50, 8, 12, 32];
-  const scale = niceScale(Math.max(0, ...months.flatMap((m) => KINDS.map((k) => m[k.key]))));
+  const scale = niceScale(Math.max(0, ...groups.flatMap((g) => series.map((s) => g.values[s.key]))));
   const y = (v) => top + (height - top - bottom) * (1 - v / scale.top);
-  const group = Math.max(56, (roomForChart() - left - right) / months.length);
-  const width = left + right + group * months.length;
-  const barW = Math.min(18, (group - 12) / 3);
+  const group = Math.max(minGroup, (roomForChart() - left - right) / groups.length);
+  const width = left + right + group * groups.length;
+  const barW = Math.min(18, (group - 12) / series.length);
   const ticks = [];
   for (let v = 0; v <= scale.top + 1e-9; v += scale.step) ticks.push(v);
 
   const drawing = svg('svg', {
-    class: 'chart-svg', viewBox: `0 0 ${width} ${height}`, width, height, role: 'img',
-    'aria-label': 'Bar chart of what you paid, still have to pay and received in each month. The same numbers are in the table below.',
+    class: 'chart-svg', viewBox: `0 0 ${width} ${height}`, width, height, role: 'img', 'aria-label': ariaLabel,
   },
   ticks.map((v) => [
     svg('line', { class: 'grid', x1: left, x2: width - right, y1: y(v), y2: y(v) }),
     svg('text', { class: 'axis', x: left - 6, y: y(v) + 4, 'text-anchor': 'end' }, `₹${compact(v)}`),
   ]),
-  months.map((m, i) => {
-    const x0 = left + i * group + (group - (barW * 3 + 4)) / 2;
+  groups.map((g, i) => {
+    const x0 = left + i * group + (group - (barW * series.length + 2 * (series.length - 1))) / 2;
     return [
-      KINDS.map((k, j) => m[k.key] > 0 && svg('rect', {
-        class: k.bar, x: x0 + j * (barW + 2), y: y(m[k.key]), width: barW, height: y(0) - y(m[k.key]), rx: 2,
-      }, svg('title', {}, `${monthName(m.key)} · ${k.label}: ${money(m[k.key])}`))),
-      svg('text', { class: 'axis', x: left + i * group + group / 2, y: height - 12, 'text-anchor': 'middle' }, monthShort(m.key)),
+      series.map((s, j) => g.values[s.key] > 0 && svg('rect', {
+        class: s.bar, x: x0 + j * (barW + 2), y: y(g.values[s.key]), width: barW, height: y(0) - y(g.values[s.key]), rx: 2,
+      }, svg('title', {}, `${g.name} · ${s.label}: ${money(g.values[s.key])}`))),
+      svg('text', { class: 'axis', x: left + i * group + group / 2, y: height - 12, 'text-anchor': 'middle' }, g.label),
     ];
   }));
-  return frame('Scroll sideways to see every month.', drawing, true);
+  return frame(caption, drawing, series, true);
+}
+
+/** Paid, still-to-pay and received bars for every month. months: [{ key: '2026-03', paid, toPay, received }] */
+export function monthChart(months) {
+  return groupedBars({
+    groups: months.map((m) => ({ label: monthShort(m.key), name: monthName(m.key), values: m })),
+    series: KINDS,
+    ariaLabel: 'Bar chart of what you paid, still have to pay and received in each month. The same numbers are in the table below.',
+    caption: 'Scroll sideways to see every month.',
+  });
+}
+
+/** What you pay in each auction: waiting versus taking the chit at auction t. rows: the `schedule()` rows. */
+export function burdenChart(rows, t) {
+  return groupedBars({
+    groups: rows.map((r) => ({ label: `${r.m}${r.m === t ? '*' : ''}`, name: `Auction ${r.m}`, values: { wait: r.waitPay, take: r.takePay } })),
+    series: [{ key: 'wait', label: 'If you wait', bar: 'bar-wait' }, { key: 'take', label: `If you take at ${t}`, bar: 'bar-take' }],
+    ariaLabel: `Bar chart of what you pay in each auction if you wait and if you take the chit at auction ${t}. The same numbers are in the table under More details.`,
+    caption: `Auction number along the bottom, * = the auction you take. Scroll sideways to see them all.`,
+    minGroup: 40,
+  });
 }
 
 /** One row per chit: paid + still to pay as one bar, received as a thin bar under it. items: [{ name, paid, toPay, received }] */
@@ -104,5 +127,5 @@ export function chitChart(items) {
       c.received > 0 && svg('rect', { class: 'bar-received', x: side, y: y0 + 32, width: len(c.received), height: 7, rx: 2 }, svg('title', {}, `${c.name} · Received: ${money(c.received)}`)),
     ];
   }));
-  return frame('The amount on the right is paid + still to pay.', drawing, false);
+  return frame('The amount on the right is paid + still to pay.', drawing, KINDS, false);
 }

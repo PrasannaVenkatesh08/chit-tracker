@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rows, summarize, takenMonth, dueDate, scheduledDate, paidDividend, monthPlan } from '../js/calc.js';
 import { looksLikeClientId } from '../js/drive.js';
-import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait } from '../js/decision.js';
+import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait, burden } from '../js/decision.js';
 
 // The worked example: 2L chit, 10 members, 20K installment.
 // The referee for break-even tests, written straight from the definition and sharing no code with the app's maths:
@@ -560,4 +560,31 @@ test('with nothing recorded the average is just the tested auction (as before)',
   const a = analyze(chit(), 2, 180000);
   assert.equal(a.assumedDividend, 2500);
   assert.equal(a.assumedSource, 'same as this auction');
+});
+
+// ---- monthly burden: what taking does to what you pay each auction ----
+test('burden: 2L chit, take at 2 for 1.8L: 20,000 every time instead of 17,500', () => {
+  const b = burden(schedule(chit(), 2, 180000).rows, 2);
+  assert.equal(b.installment, 20000);
+  assert.equal(b.waitMin, 17500);                 // 20,000 - 2,500 dividend
+  assert.equal(b.waitMax, 17500);
+  assert.equal(b.extraAvg, 2500);
+  assert.equal(b.extraMax, 2500);
+  assert.equal(b.extraTotal, 20000);              // 8 auctions (2..9) x 2,500
+});
+
+test('burden: extra in total is exactly what taking makes you pay over waiting', () => {
+  for (const [c, t, bid] of [[chit(), 3, 170000], [big(), 2, 520000], [chit({ 5: { bid: 170000, winner: 'other' } }), 2, 180000]]) {
+    const a = analyze(c, t, bid);
+    near(burden(a.rows, t).extraTotal, a.takePaid - a.waitPaid, 1e-6);
+  }
+});
+
+test('burden: dividends that change from auction to auction give a range for waiting and a bigger peak extra', () => {
+  const c = chit({ 5: { bid: 170000, winner: 'other' } });   // auction 5 dividend 6,000 (the others use the 2,500 average of the tested bid and this one)
+  const b = burden(schedule(c, 2, 180000).rows, 2);
+  assert.equal(b.waitMin, 20000 - 6000);
+  assert.ok(b.waitMax < 20000 && b.waitMax > b.waitMin);
+  assert.equal(b.extraMax, 6000);
+  assert.ok(b.extraAvg < b.extraMax && b.extraAvg > 2500 * 0.99);
 });

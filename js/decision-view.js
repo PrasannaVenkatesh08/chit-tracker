@@ -1,5 +1,6 @@
 import { h, money, pct, fmtDate, line, table } from './dom.js';
-import { analyze, compareAuctions, RATES } from './decision.js';
+import { analyze, compareAuctions, burden, RATES } from './decision.js';
+import { burdenChart } from './charts.js';
 import { summarize, bidOf, dueDate } from './calc.js';
 import { getTaxSlab, setTaxSlab, getTaxExtra, setTaxExtra, getInflation, setInflation } from './store.js';
 import { effectiveTaxRate, surchargeRate, LAKH } from './tax.js';
@@ -51,6 +52,19 @@ function twoChoices(chit, t, bid, a) {
         line('You invest it for', monthsText(a.months)),
         line('How that adds up', `${a.auctionsLeft} auctions × ${a.gapMonths} month${a.gapMonths === 1 ? '' : 's'}`),
         line('Profit', `interest − ${money(a.takePaid - bid)}`, 'total'))));
+}
+
+/** Step 2b: what taking does to the amount you pay in each auction. */
+function monthlyBurden(t, a) {
+  const b = burden(a.rows, t);
+  const waitRange = b.waitMin === b.waitMax ? money(b.waitMin) : `${money(b.waitMin)} to ${money(b.waitMax)}`;
+  return h('div', {},
+    h('h3', {}, 'Your monthly burden if you take it'),
+    line(`Take at auction ${t}`, `${money(b.installment)} every auction from ${t}`, 'bad'),
+    line('If you wait', `${waitRange} (dividend taken off)`, 'good'),
+    line('Extra each auction', `${money(b.extraAvg)} on average, up to ${money(b.extraMax)}`),
+    line('Extra in total', money(b.extraTotal)),
+    burdenChart(a.rows, t));
 }
 
 /** Step 3: add interest at different returns and compare. One small card per return (no wide table). */
@@ -178,7 +192,7 @@ export function decisionCard(chit) {
     const opts = { tax: taxFraction(), inflation: inflationFraction(), ...(later.value.trim() === '' ? {} : { futureDividend: Number(later.value) }) };
     const si = analyze(chit, t, b, { ...opts, mode: 'simple' });
     const ci = analyze(chit, t, b, { ...opts, mode: 'compound' });
-    out.replaceChildren(twoChoices(chit, t, b, ci), interestSection(chit, b, si), interestSection(chit, b, ci), profitHint(ci), moreDetails(chit, t, b, si, ci));
+    out.replaceChildren(twoChoices(chit, t, b, ci), monthlyBurden(t, ci), interestSection(chit, b, si), interestSection(chit, b, ci), profitHint(ci), moreDetails(chit, t, b, si, ci));
   };
 
   auction.addEventListener('change', () => { bid.value = bidOf(chit, Number(auction.value)) ?? ''; update(); });

@@ -52,7 +52,7 @@ async function deleteChit(chit) {
   });
   if (!sure) return;
   db.chits = db.chits.filter((c) => c.id !== chit.id);
-  location.hash = '#/';
+  location.hash = '#/chits';
   persist();
 }
 
@@ -143,11 +143,23 @@ function dashboardView() {
       h('li', { class: overdue ? 'overdue' : '' },
         h('a', { href: `#/chit/${chit.id}` }, h('strong', {}, chit.name), h('small', {}, `Auction ${due.month}`)),
         h('span', {}, h('strong', {}, money(due.amount)), h('small', {}, `${overdue ? 'Overdue · ' : ''}${fmtDate(due.date)}`))))),
-    h('h2', {}, 'My chits'),
-    db.chits.length === 0 && h('div', { class: 'empty-card' },
-      h('strong', {}, 'No chits yet'), h('p', {}, 'Add your first chit to start tracking payments and see if taking it early is worth it.')),
-    h('ul', { class: 'cards' }, db.chits.map(chitCard)),
-    h('button', { class: 'btn primary block', onclick: () => addOrEditChit() }, '+ Add chit'));
+    db.chits.length === 0 && emptyChits());
+}
+
+const emptyChits = () => h('div', { class: 'empty-card' },
+  h('strong', {}, 'No chits yet'),
+  h('p', {}, 'Add your first chit to start tracking payments and see if taking it early is worth it.'),
+  h('button', { class: 'btn primary', onclick: () => addOrEditChit() }, '+ Add chit'));
+
+/** Chit List: every chit, as cards. */
+function chitListView() {
+  return h('section', {},
+    h('div', { class: 'page-head' },
+      h('h1', {}, 'Chit List'),
+      db.chits.length > 0 && h('button', { class: 'btn primary small', onclick: () => addOrEditChit() }, '+ Add chit')),
+    h('p', { class: 'sub' }, db.chits.length ? `${db.chits.length} chit${db.chits.length === 1 ? '' : 's'}. Tap one to see its auctions.` : null),
+    db.chits.length === 0 && emptyChits(),
+    h('ul', { class: 'cards' }, db.chits.map(chitCard)));
 }
 
 /** One quick action per chit: the next auction whose bid is not recorded yet. */
@@ -199,7 +211,7 @@ function chitView(chit) {
     }, label)));
   return h('section', {},
     h('div', { class: 'toolbar' },
-      h('a', { href: '#/', class: 'back' }, '‹ Back'),
+      h('a', { href: '#/chits', class: 'back' }, '‹ Back'),
       h('div', { class: 'toolbar-actions' },
         h('button', { class: 'btn ghost small', onclick: () => addOrEditChit(chit) }, 'Edit'),
         h('button', { class: 'btn ghost danger small', onclick: () => deleteChit(chit) }, 'Delete'))),
@@ -234,28 +246,36 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setNav(fal
 const navLink = (href, label, current, ...extra) =>
   h('a', { href, class: 'nav-item', 'aria-current': current ? 'page' : null }, ...extra, h('span', {}, label));
 
-function sideNav(route, activeId) {
+// The Chit Fund group in the side menu: [link, label, routes that count as "here", icon]. A single chit's page belongs to the Chit List.
+const CHIT_FUND_PAGES = [
+  ['#/chits', 'Chit List', ['chits', 'chit'], 'ico-list'],
+  ['#/expenses', 'Expenses', ['expenses'], 'ico-chart'],
+  ['#/months', 'Month Report', ['months'], 'ico-cal'],
+];
+const inChitFund = (route) => CHIT_FUND_PAGES.some(([, , routes]) => routes.includes(route));
+let chitFundOpen = true;   // whether the group is unfolded in the menu
+
+function sideNav(route) {
   return h('nav', { id: 'sidenav', class: 'sidenav', 'aria-label': 'Main' },
-    navLink('#/', 'Home', !['chit', 'settings', 'months', 'report'].includes(route), h('i', { class: 'ico ico-home' })),
-    navLink('#/months', 'Month by month', route === 'months', h('i', { class: 'ico ico-cal' })),
-    navLink('#/report', 'Paid & received', route === 'report', h('i', { class: 'ico ico-chart' })),
-    h('h2', {}, 'My chits'),
-    db.chits.length === 0 && h('p', { class: 'hint nav-empty' }, 'No chits yet.'),
-    db.chits.map((c) => navLink(`#/chit/${c.id}`, c.name, route === 'chit' && c.id === activeId,
-      h('i', { class: 'avatar' }, c.name.trim().slice(0, 1).toUpperCase() || '?'))),
-    h('button', { class: 'btn ghost small nav-add', onclick: () => { setNav(false); addOrEditChit(); } }, '+ Add chit'),
+    navLink('#/', 'Home', !inChitFund(route) && route !== 'settings', h('i', { class: 'ico ico-home' })),
+    h('details', { class: 'nav-group', open: chitFundOpen, ontoggle: (e) => { chitFundOpen = e.target.open; } },
+      h('summary', { class: 'nav-item' }, h('i', { class: 'ico ico-wallet' }), h('span', {}, 'Chit Fund')),
+      h('div', { class: 'nav-sub' }, CHIT_FUND_PAGES.map(([href, label, routes, icon]) =>
+        navLink(href, label, routes.includes(route), h('i', { class: `ico ${icon}` }))))),
     navLink('#/settings', 'Settings & sync', route === 'settings', h('i', { class: 'ico ico-gear' })));
 }
 
 // fresh = opening a page (start at the top, or at this month); otherwise we just redrew after a change: stay where you were.
 function render({ fresh = false } = {}) {
   const scrolled = window.scrollY;
+  if (fresh && inChitFund(location.hash.split('/')[1])) chitFundOpen = true;   // arriving on one of its pages unfolds the group
   const [, route, id] = location.hash.split('/');
   const chit = db.chits.find((c) => c.id === id);
   let view;
   if (route !== 'chit') chitTab = 'auctions';
   if (route === 'settings') view = settingsView(db, (doc) => { db = doc; render(); }, persist);
-  else if (route === 'report') view = reportView(db, render);
+  else if (route === 'expenses') view = reportView(db, render);
+  else if (route === 'chits') view = chitListView();
   else if (route === 'months') view = monthsView(db.chits, { edit: editMonth, togglePaid });
   else if (route === 'chit' && chit) view = chitView(chit);
   else view = dashboardView();
@@ -265,7 +285,7 @@ function render({ fresh = false } = {}) {
       h('button', { class: 'menu-btn', 'aria-label': 'Menu', 'aria-controls': 'sidenav', 'aria-expanded': 'false', onclick: () => setNav(!document.body.classList.contains('nav-open')) }, h('i', { class: 'ico ico-menu' })),
       h('a', { href: '#/', class: 'brand' }, h('span', { class: 'logo' }, '₹'), 'Chit Tracker')),
     h('div', { class: 'shell' },
-      sideNav(route, chit?.id),
+      sideNav(route),
       h('div', { class: 'scrim', onclick: () => setNav(false) }),
       h('main', { class: 'content' }, view, h('footer', { class: 'version' }, `Version ${APP_VERSION}`))),
   ].filter(Boolean)); // replaceChildren would print a literal "false" for the banner when there is no update

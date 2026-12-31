@@ -47,7 +47,7 @@ function monthBlock(m, actions) {
 export function monthsView(chits, actions) {
   const plan = withThisMonth(monthPlan(chits));
   return h('section', {},
-    h('h1', {}, 'Month by month'),
+    h('h1', {}, 'Month Report'),
     h('p', { class: 'sub' }, 'Which chits fall due each month and how much you need. Tap a row to enter the bid, the winner or the amount you really paid.'),
     plan.length === 0 && h('div', { class: 'empty-card' },
       h('strong', {}, chits.length ? 'Nothing left to pay' : 'No chits yet'),

@@ -2,6 +2,7 @@ import { h, money, fmtDate, monthName, line, stat, table } from './dom.js';
 import { todayISO } from './calc.js';
 import { PERIODS, periodRange, periodReport } from './report.js';
 import { payeeIdOf, payeeList } from './payees.js';
+import { monthChart, chitChart } from './charts.js';
 
 // What you picked stays while you move around the app (it is only a view setting, not saved data).
 const choice = { period: 'month', payee: 'all', custom: periodRange('month') };
@@ -52,7 +53,7 @@ const monthRows = (rep) => rep.months.map((m) => [
 
 const sumRow = (label, rep) => [label, money(rep.paid), money(rep.toPay), money(rep.received)];
 
-/** "Paid & received": money paid and received over a period, for everyone or one person. */
+/** Expenses: money paid and received over a period, for everyone or one payee, with charts. */
 export function reportView(db, rerender) {
   const people = payeeList(db);
   const names = Object.fromEntries(people.map((p) => [p.id, p.name]));
@@ -67,7 +68,7 @@ export function reportView(db, rerender) {
   const setDate = (key) => (e) => { choice.custom = { ...choice.custom, [key]: e.target.value }; rerender(); };
 
   return h('section', {},
-    h('h1', {}, 'Paid & received'),
+    h('h1', {}, 'Expenses'),
     h('p', { class: 'sub' }, 'How much you paid into your chits, and how much came back, for any period.'),
     db.chits.length === 0 && h('div', { class: 'empty-card' }, h('strong', {}, 'No chits yet'), h('p', {}, 'Add a chit to see what you pay and receive.')),
 
@@ -93,6 +94,13 @@ export function reportView(db, rerender) {
       stat('Total due', money(rep.planned)),
       stat('Received − paid', money(rep.net), netTone(rep.net)),
       stat('Per month', money(rep.average))),
+
+    rep.months.length > 0 && [
+      h('h2', {}, 'Paid and received by month'),
+      monthChart(rep.months)],
+    rep.chits.length > 0 && [
+      h('h2', {}, 'Where the money goes'),
+      chitChart(rep.chits.map((c) => ({ name: c.chit.name, paid: c.paid, toPay: c.toPay, received: c.received })))],
 
     rep.months.length > 0 && [
       h('h2', {}, 'Month by month'),

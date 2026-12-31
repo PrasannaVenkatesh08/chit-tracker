@@ -52,10 +52,6 @@ small, .sub, .hint, .empty { color: var(--muted); }
 .nav-item[aria-current="page"] { background: var(--brand-soft); color: var(--brand); }
 .nav-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidenav h2 { margin: 18px 12px 6px; }
-.nav-empty { margin: 0 12px; }
-.nav-add { margin: 8px 0 12px; width: 100%; }
-.avatar { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; font-style: normal; font-size: .8rem; font-weight: 700; background: var(--soft); border: 1px solid var(--line); color: var(--muted); }
-.nav-item[aria-current="page"] .avatar { background: var(--brand); border-color: var(--brand); color: #fff; }
 .nav-item:last-child { margin-top: auto; }
 /* small icons drawn with masks, so there are no image files or emoji */
 .ico { flex: none; width: 22px; height: 22px; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
@@ -230,3 +226,30 @@ table.dense th, table.dense td { padding: 6px 5px; }
 table.nums th + th, table.nums td + td { text-align: right; white-space: nowrap; }
 .insights { margin: 6px 0 0; padding-left: 20px; }
 .insights li { margin: 4px 0; }
+
+/* Side menu: the Chit Fund group */
+.nav-group > summary { list-style: none; cursor: pointer; }
+.nav-group > summary::-webkit-details-marker { display: none; }
+.nav-group > summary::after { content: ""; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .15s; }
+.nav-group[open] > summary::after { transform: rotate(-135deg); }
+.nav-sub { margin: 2px 0 6px 21px; padding-left: 8px; border-left: 2px solid var(--line); }
+.nav-sub .nav-item { min-height: 42px; }
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ico-list { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'/%3E%3C/svg%3E"); }
+.ico-wallet { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h13v4M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2zM16 14.5h.01'/%3E%3C/svg%3E"); }
+
+/* Charts */
+.chart { margin: 8px 0; }
+.chart-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.chart > div:not(.chart-scroll) { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+.chart-svg { display: block; max-width: none; }
+.chart-svg .grid { stroke: var(--line); stroke-width: 1; }
+.chart-svg .axis { fill: var(--muted); font-size: 10px; }
+.chart-svg .chart-label { fill: var(--fg); font-size: 12px; font-weight: 600; }
+.bar-paid { fill: var(--brand); background: var(--brand); }
+.bar-topay { fill: var(--brand); background: var(--brand); opacity: .35; }
+.bar-received { fill: var(--good); background: var(--good); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 8px 2px 0; padding: 0; font-size: .82rem; }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; }
+.chart figcaption { margin: 4px 2px 0; }

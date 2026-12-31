@@ -102,9 +102,18 @@ counted in today's rupees: a payment or payout that comes later is divided by `(
 shows what inflation took off (`− ₹X inflation`), the headings say `(after 6% inflation)`, and **More details** shows
 what waiting earns after inflation. Off or 0 gives the plain numbers.
 
-### Month by month
+### The menu
 
-**Month by month** (side menu) groups every chit by calendar month: which chits fall due, how much each month needs
+**Home** (net position, the next auction to update, the next dues), then the **Chit Fund** group, then **Settings & sync**.
+The group folds and unfolds, and holds three pages:
+
+- **Chit List**: every chit as a card (tap one for its auctions). The **+ Add chit** button is here.
+- **Expenses**: what you paid and received, with charts (below).
+- **Month Report**: the month-by-month plan (below).
+
+### Month Report
+
+**Month Report** (Chit Fund menu) groups every chit by calendar month: which chits fall due, how much each month needs
 ("Up to" when a bid is not entered yet, because the dividend will lower it), and what you already paid.
 **Home > Update next auction** jumps straight to the next auction whose bid is missing.
 
@@ -117,11 +126,11 @@ that had only one of the two use it for both.
 
 To use real names, open **Settings & sync > People**, type the new words and press **Save names** (empty = the original
 word, and two people can not share a name). The names are part of your data, so they travel with the Drive backup and the
-JSON export. The **Paid & received** page filters by payee.
+JSON export. The **Expenses** page filters by payee.
 
-### Paid & received
+### Expenses
 
-**Paid & received** in the menu shows what you paid into your chits and what came back, for any period and for
+**Expenses** (Chit Fund menu) shows what you paid into your chits and what came back, for any period and for
 everyone or one payee.
 
 - **Right now**: this month and this year, so you can see what is needed.
@@ -129,6 +138,8 @@ everyone or one payee.
 - **Paid**: what you marked paid (the amount you really paid when you typed one). **Still to pay**: unpaid auctions in the
   period (up to: an auction without a bid yet counts the full installment). **Received**: prize money of auctions you won.
   **Total due** = paid + still to pay. **Received − paid** = what is left in your hand.
+- Two charts: **Paid and received by month** (bars for paid, still to pay and received) and **Where the money goes** (one row per chit).
+  The charts are drawn by the app itself (no chart library), and the same numbers are in the tables below them.
 - Tables by month, by chit and by person, and a few facts at the bottom (heaviest month, average per month, biggest chit).
 
 Everything is dated by the auction it belongs to, the same as the rest of the app.

@@ -63,7 +63,7 @@ function twoChoices(chit, t, bid, a) {
 }
 
 /** Step 3: add interest at different returns and compare. One small card per return (no wide table). */
-function rateCard(chit, a, r) {
+function rateCard(chit, bid, a, r) {
   const gap = Math.abs(r.takeProfit - r.waitProfit);
   const result = (label, amount, how) =>
     h('div', { class: 'rate-line' }, h('div', {}, h('span', {}, label), h('small', {}, how)), h('strong', {}, signed(amount)));
@@ -72,40 +72,56 @@ function rateCard(chit, a, r) {
     h('div', { class: 'rate-head' },
       h('span', {}, `If you earn ${r.rate}% a year`),
       h('span', { class: `badge ${r.take ? 'good' : 'bad'}` }, `${r.take ? 'Take' : 'Wait'} wins by ${money(gap)}`)),
-    result('Take now', r.takeProfit, `${money(r.bidFv)} back − ${money(a.takePaid)} paid${taxPart}`),
+    result('Take now', r.takeProfit, `${money(bid)} + ${money(r.interest)} interest − ${money(a.takePaid)} paid${taxPart}`),
     result('Wait', r.waitProfit, `${money(chit.value)} back − ${money(a.waitPaid)} paid`));
 }
 
 const signed = (n) => (n < 0 ? `−${money(-n)}` : money(n));
 
-function compareTable(chit, t, bid, a) {
-  return h('div', {},
-    h('h3', {}, `Final profit if you invest the ${money(bid)} for ${a.months} months${a.tax > 0 ? ` (after ${Math.round(a.tax * 100)}% tax on interest)` : ''}`),
-    h('ul', { class: 'rates' }, a.byRate.map((r) => rateCard(chit, a, r))),
-    h('p', { class: 'hint' }, `Final profit = money you get back − money you pay in total.${a.tax > 0 ? ' Tax is taken off the interest your invested money earns, at your slab rate; waiting has no interest, so no tax.' : ''} The better choice is the one with the bigger profit.`));
+const MODE_TITLE = { simple: 'Simple interest (SI)', compound: 'Compound interest (CI)' };
+
+/** One section per interest type: its own verdict and one card per return. */
+function interestSection(chit, bid, a) {
+  const years = (a.months / 12).toFixed(2);
+  const how = a.mode === 'simple'
+    ? `Interest = ${money(bid)} × rate × ${years} years: the same amount every year.`
+    : 'Interest is added every year, so later years earn interest on interest.';
+  const taxNote = a.tax > 0 ? ` (after ${Math.round(a.tax * 100)}% tax on interest)` : '';
+  return h('section', { class: 'interest' },
+    h('h3', {}, `${MODE_TITLE[a.mode]}${taxNote}`),
+    h('p', { class: 'hint' }, `Final profit if you invest the ${money(bid)} for ${a.months} months. ${how}`),
+    answer(a),
+    h('ul', { class: 'rates' }, a.byRate.map((r) => rateCard(chit, bid, a, r))));
 }
 
+const profitHint = (a) => h('p', { class: 'hint' },
+  `Final profit = money you get back − money you pay in total.${a.tax > 0 ? ' Tax is taken off the interest your invested money earns, at your slab rate; waiting has no interest, so no tax.' : ''} The better choice is the one with the bigger profit.`);
+
 /** Everything else, tucked away. */
-function moreDetails(chit, t, bid, a) {
+function moreDetails(chit, t, bid, si, a) {
   const N = chit.members;
-  const bidRows = a.byRate.map((r) => [`${r.rate}%`, r.minBid === null ? 'never' : r.minBid === 0 ? 'any bid' : money(r.minBid)]);
+  const minBid = (m) => (m === null ? 'never' : m === 0 ? 'any bid' : money(m));
+  const bidRows = RATES.map((rate, i) => [`${rate}%`, minBid(si.byRate[i].minBid), minBid(a.byRate[i].minBid)]);
   const payRows = a.rows.map((r) => [
     `Auction ${r.m}${r.m === t ? ' *' : ''}`, money(r.waitPay), dash(r.waitGet), money(r.takePay), dash(r.takeGet)]);
-  const otherRows = compareAuctions(chit, a.assumedDividend, { tax: a.tax }).map((r) => [
-    `Auction ${r.t}${r.recorded ? ' (real)' : ''}`, money(r.bid), pct(r.needs), r.winsAt.length ? `${r.winsAt.join('%, ')}%` : 'none']);
+  const others = (mode) => compareAuctions(chit, a.assumedDividend, { tax: a.tax, mode });
+  const otherSi = others('simple');
+  const otherRows = others('compound').map((r, i) => [
+    `Auction ${r.t}${r.recorded ? ' (real)' : ''}`, money(r.bid), pct(otherSi[i].needs), pct(r.needs)]);
   return h('details', { class: 'workings' },
     h('summary', {}, 'More details'),
     h('h3', {}, 'Lowest bid at which taking would win'),
-    table(['If you can earn', 'Bid must be at least'], bidRows),
+    table(['If you can earn', 'Bid for SI', 'Bid for CI'], bidRows),
     h('h3', {}, 'What you pay in each auction'),
     table(['', 'Wait: pay', 'Wait: get', `Take at ${t}: pay`, `Take at ${t}: get`], payRows,
       ['Total', money(a.waitPaid), money(a.waitGot), money(a.takePaid), money(a.takeGot)], true),
     h('p', { class: 'hint' }, `A dividend is not received in hand: from auction 2 you just pay ${money(a.assumedDividend)} less than the full installment (up to auction ${N - 1}). After you take the chit you pay the full installment. * = the auction you take.`),
     h('h3', {}, 'Yearly numbers'),
     line('Waiting earns you', `${pct(a.waitReturn)} a year`, 'good'),
-    line('Taking early needs your money to earn', `${pct(a.breakEvenRate)} a year`, 'bad'),
+    line('Taking early needs, simple interest', `${pct(si.breakEvenRate)} a year`, 'bad'),
+    line('Taking early needs, compound interest', `${pct(a.breakEvenRate)} a year`, 'bad'),
     h('h3', {}, 'What if you take at a different auction?'),
-    table(['Auction', 'Likely bid', 'Return needed', 'Worth it at'], otherRows),
+    table(['Auction', 'Likely bid', 'SI needs', 'CI needs'], otherRows),
     h('p', { class: 'hint' }, `Assumes every person who has not taken the chit gets ${money(a.assumedDividend)} at every auction, so the bid goes up as fewer people share it. Real recorded bids replace this.`));
 }
 
@@ -143,8 +159,10 @@ export function decisionCard(chit) {
       out.replaceChildren(h('p', { class: 'hint' }, 'Type the lowest bid of this auction to see the answer.'));
       return;
     }
-    const a = analyze(chit, t, b, { tax: taxFraction(), ...(later.value.trim() === '' ? {} : { futureDividend: Number(later.value) }) });
-    out.replaceChildren(answer(a), twoChoices(chit, t, b, a), compareTable(chit, t, b, a), moreDetails(chit, t, b, a));
+    const opts = { tax: taxFraction(), ...(later.value.trim() === '' ? {} : { futureDividend: Number(later.value) }) };
+    const si = analyze(chit, t, b, { ...opts, mode: 'simple' });
+    const ci = analyze(chit, t, b, { ...opts, mode: 'compound' });
+    out.replaceChildren(twoChoices(chit, t, b, ci), interestSection(chit, b, si), interestSection(chit, b, ci), profitHint(ci), moreDetails(chit, t, b, si, ci));
   };
 
   auction.addEventListener('change', () => { bid.value = bidOf(chit, Number(auction.value)) ?? ''; update(); });

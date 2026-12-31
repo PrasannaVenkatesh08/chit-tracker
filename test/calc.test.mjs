@@ -195,3 +195,35 @@ test('tax raises the return you need and the bid you need', () => {
   assert.ok(breakEvenRate(big(), 2, 520000, { tax: 0.3 }) > breakEvenRate(big(), 2, 520000));
   assert.ok(breakEvenBid(big(), 2, 0.1, { tax: 0.3 }) > breakEvenBid(big(), 2, 0.1));
 });
+
+test('simple interest: 5.1L at 10% for 40 months = 51,000 x 3.33 = 1,70,000', () => {
+  const si = analyze(big(), 2, 510000, { mode: 'simple' });
+  const r = si.byRate.find((x) => x.rate === 10);
+  near(r.interest, 170000, 0.01);
+  near(r.bidFv, 680000, 0.01);
+  near(r.takeProfit, 80000, 0.01);            // 6,80,000 back - 6,00,000 paid
+  assert.equal(r.waitProfit, 90000);
+  assert.equal(r.take, false);                // 80,000 < 90,000
+  near(si.breakEvenRate, 180000 / (510000 * (40 / 12)), 1e-9);   // about 10.6%
+  assert.equal(si.mode, 'simple');
+});
+
+test('compound is the default and earns more than simple for the same years', () => {
+  const ci = analyze(big(), 2, 510000);
+  const r = ci.byRate.find((x) => x.rate === 10);
+  assert.equal(ci.mode, 'compound');
+  near(r.bidFv, 700722, 1);
+  assert.ok(ci.breakEvenRate < analyze(big(), 2, 510000, { mode: 'simple' }).breakEvenRate);   // ~9.5% vs ~10.6%
+});
+
+test('tax on 5.2L at 10% for 3 years (auction 3): compound 51,636, simple 46,800 at 30%', () => {
+  const pick = (mode) => analyze(big(), 3, 520000, { tax: 0.3, mode }).byRate.find((x) => x.rate === 10);
+  near(pick('compound').interest, 172120, 0.01);
+  near(pick('compound').taxDue, 51636, 0.01);
+  near(pick('simple').interest, 156000, 0.01);
+  near(pick('simple').taxDue, 46800, 0.01);
+});
+
+test('simple-interest tax also moves the break-even bid up', () => {
+  assert.ok(breakEvenBid(big(), 2, 0.1, { tax: 0.3, mode: 'simple' }) > breakEvenBid(big(), 2, 0.1, { mode: 'simple' }));
+});

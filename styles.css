@@ -203,3 +203,4 @@ table.dense th, table.dense td { padding: 6px 5px; }
 
 /* display:flex on .field would otherwise win over the hidden attribute */
 [hidden] { display: none !important; }
+.interest { margin-top: 18px; }

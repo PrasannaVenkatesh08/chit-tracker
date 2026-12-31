@@ -86,7 +86,7 @@ function rateCard(chit, bid, a, r) {
       h('span', {}, `If you earn ${r.rate}% a year`),
       h('span', { class: `badge ${r.take ? 'good' : 'bad'}` }, `${r.take ? 'Take' : 'Wait'} wins by ${money(gap)}`)),
     result('Take now', r.takeProfit, `${money(bid)} + ${money(r.interest)} interest − ${money(a.takePaid)} paid${taxPart}${inflationPart(a, r.takeInflation)}`),
-    result('Wait', r.waitProfit, `${money(chit.value)} back + ${money(r.waitInterest)} interest on what you save − ${money(a.waitPaid)} paid${waitTaxPart}${inflationPart(a, r.waitInflation)}`));
+    result('Wait', r.waitProfit, `${money(chit.value)} back + ${money(r.waitInterest)} savings − ${money(a.waitPaid)} paid${waitTaxPart}${inflationPart(a, r.waitInflation)}`));
 }
 
 const signed = (n) => (n < 0 ? `−${money(-n)}` : money(n));
@@ -111,7 +111,7 @@ function interestSection(chit, bid, a) {
 }
 
 const profitHint = (a) => h('p', { class: 'hint' },
-  `Final profit = money you get back − money you pay in total. The same return is used for both choices: if you take the chit you invest the bid; if you wait, you invest the money you save by paying less each month than the taker.${a.tax > 0 ? ' Tax is taken off all interest, at your tax rate.' : ''}${a.inflation > 0 ? ' Inflation: every amount is counted in today\'s rupees, so money paid or received later counts for less.' : ''} The better choice is the one with the bigger profit.`);
+  `Final profit = money you get back − money you pay in total. The same return is used for both choices: if you take the chit you invest the bid; if you wait, you invest the money you save by paying less each month than the taker, and the interest on it is shown as "savings".${a.tax > 0 ? ' Tax is taken off all interest, at your tax rate.' : ''}${a.inflation > 0 ? ' Inflation: every amount is counted in today\'s rupees, so money paid or received later counts for less.' : ''} The better choice is the one with the bigger profit.`);
 
 /** Everything else, tucked away. */
 function moreDetails(chit, t, bid, si, a) {

@@ -93,7 +93,6 @@ export function rows(chit) {
     return {
       n, due, bid, winner, perHead, myDividend, expected, paid,
       dateSet: !!e.auctionDate,
-      paidDate: e.paidDate,
       paidAmount: paid ? (typed ? e.paidOverride : expected) : null,
       roundOff: typed ? e.paidOverride - expected : 0,
       // The last month's prize only counts once that month has arrived.
@@ -127,7 +126,7 @@ export function summarize(chit) {
   for (const r of rs) {
     if (r.paid) {
       totalPaid += r.paidAmount;
-      flows.push({ date: r.paidDate || r.due, amount: -r.paidAmount });
+      flows.push({ date: r.due, amount: -r.paidAmount });   // each payment is dated by its auction
     }
     if (r.prize) {
       totalPrize += r.prize;

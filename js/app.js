@@ -76,12 +76,11 @@ async function editMonth(chit, n) {
       { key: 'winner', label: 'Who won the auction?', type: 'select', options: WINNERS },
     ] : []),
     { key: 'paid', label: `I paid for this auction (expected ${money(row.expected)})`, type: 'checkbox' },
-    { key: 'paidDate', label: 'Paid on', type: 'date' },
     { key: 'paidOverride', label: `Amount you actually paid, round-off included (₹). Leave empty if exactly ${money(row.expected)}. Your dividend = installment ${money(installmentOf(chit))} − this amount`, type: 'number', min: 0 },
   ];
   const res = await openForm({
     title: `Auction ${n} · ${fmtDate(row.due)}`, fields,
-    values: { ...e, auctionDate: row.due, moveLater: true, paidDate: e.paidDate ?? todayISO() },
+    values: { ...e, auctionDate: row.due, moveLater: true },
     extra: [{ label: 'Clear', run: () => { delete chit.entries[n]; persist(); } }],
   });
   if (!res) return;
@@ -92,7 +91,6 @@ async function editMonth(chit, n) {
   const moveLater = res.moveLater;
   delete res.moveLater;                                                      // a form switch, not data
   if (!res.auctionDate || res.auctionDate === scheduledDate(chit, n)) res.auctionDate = null;   // only keep a date you changed
-  if (!res.paid) res.paidDate = null;                                        // no payment, no payment date
   const clean = Object.fromEntries(Object.entries(res).filter(([, v]) => v !== null && v !== '' && v !== false));
   if (Object.keys(clean).length) chit.entries[n] = clean;
   else delete chit.entries[n];
@@ -104,8 +102,8 @@ async function editMonth(chit, n) {
 
 function togglePaid(chit, n) {
   const e = (chit.entries[n] ??= {});
-  if (e.paid) { delete e.paid; delete e.paidDate; delete e.paidOverride; }
-  else { e.paid = true; e.paidDate = todayISO(); }
+  if (e.paid) { delete e.paid; delete e.paidOverride; }
+  else e.paid = true;
   if (!Object.keys(e).length) delete chit.entries[n];
   persist();
 }

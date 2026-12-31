@@ -12,7 +12,6 @@ function detailOf(chit, r) {
     if (r.myDividend) parts.push(`Dividend ${money(r.myDividend)}`);
   }
   if (r.dateSet) parts.push('date set by you');
-  if (r.paid && r.paidDate) parts.push(`paid on ${fmtDate(r.paidDate)}`);
   if (r.roundOff) parts.push(`round-off ${r.roundOff > 0 ? '+' : '−'}${money(Math.abs(r.roundOff))}`);
   return parts.join(' · ');
 }

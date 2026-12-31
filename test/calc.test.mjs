@@ -46,9 +46,9 @@ test('if I lose every auction I am the last member', () => {
 
 test('summary: paid / prize / net', () => {
   const c = chit({
-    1: { paid: true, paidDate: '2025-01-05' },
-    2: { bid: 160000, winner: 'other', paid: true, paidDate: '2025-02-05' },
-    3: { bid: 170000, winner: 'me', paid: true, paidDate: '2025-03-05' },
+    1: { paid: true },
+    2: { bid: 160000, winner: 'other', paid: true },
+    3: { bid: 170000, winner: 'me', paid: true },
   });
   const s = summarize(c);
   assert.equal(s.totalPaid, 20000 + 15000 + 20000);
@@ -380,4 +380,11 @@ test('moved dates drive the month plan, overdue checks and the next due', () => 
   assert.ok(plan.find((m) => m.key === '2026-03').items.some((x) => x.row.n === 2));
   assert.ok(!plan.find((m) => m.key === '2026-02'));                 // nothing falls due in Feb any more
   assert.equal(summarize(movable({ 1: { paid: true }, 2: { auctionDate: '2026-03-20' } })).nextDue.date, '2026-03-20');
+});
+
+test('returns date each payment by its auction, and an old saved "paid on" date is ignored', () => {
+  const plain = chit({ 1: { paid: true }, 2: { bid: 160000, winner: 'me', paid: true } });
+  const legacy = chit({ 1: { paid: true, paidDate: '2030-01-01' }, 2: { bid: 160000, winner: 'me', paid: true, paidDate: '2030-06-01' } });
+  assert.equal(summarize(legacy).irr, summarize(plain).irr);
+  assert.equal('paidDate' in rows(legacy)[0], false);
 });

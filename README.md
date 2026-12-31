@@ -74,6 +74,19 @@ Auctions happen every `frequency` months (set per chit; 1 = monthly, 4 = every 4
 Each month you only record the **lowest bid**, **who won** and whether **you paid**. Dividends and your
 installment are worked out for you.
 
+### Entering what you really paid (round-off)
+
+Tap an auction row, tick **I paid** and type the **amount you actually paid**. Your dividend is then
+`installment - amount paid`, not the dividend worked out from the bid. Example: installment 50,000, the bid says
+pay 25,000, the agent rounds it to 26,000, so the dividend counted is 24,000. The decision card uses the same real
+dividends for auctions you already paid.
+
+### Month by month
+
+**Month by month** (side menu) groups every chit by calendar month: which chits fall due, how much each month needs
+("Up to" when a bid is not entered yet, because the dividend will lower it), and what you already paid.
+**Home > Update next auction** jumps straight to the next auction whose bid is missing.
+
 ### Should I take it?
 
 The card compares two paths using plain cash flows (example: 2L chit, bid 1.8L in auction 2,

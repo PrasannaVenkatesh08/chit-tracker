@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rows, summarize, takenMonth, dueDate } from '../js/calc.js';
+import { rows, summarize, takenMonth, dueDate, paidDividend, monthPlan } from '../js/calc.js';
 import { looksLikeClientId } from '../js/drive.js';
 import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait } from '../js/decision.js';
 
@@ -235,4 +235,78 @@ test('Google Client ID shape check', () => {
   assert.ok(!looksLikeClientId('my-project-123456'));                // a project id
   assert.ok(!looksLikeClientId(' 1234567890-abc.apps.googleusercontent.com'));   // stray space
   assert.ok(!looksLikeClientId(''));
+});
+
+// ---- dividend from what you actually paid (round-off) ----
+const fifty = (entries) => ({ id: 'f', name: 'Fifty', value: 500000, members: 10, startDate: '2026-01-05', entries });
+
+test('bid says 25,000 to pay, but you paid 26,000 (round-off): your dividend is 24,000', () => {
+  const noTyped = rows(fifty({ 2: { bid: 300000, winner: 'other', paid: true } }))[1];
+  assert.equal(noTyped.perHead, 25000);
+  assert.equal(noTyped.expected, 25000);
+  assert.equal(noTyped.myDividend, 25000);                 // nothing typed: worked out from the bid
+  assert.equal(noTyped.roundOff, 0);
+
+  const r = rows(fifty({ 2: { bid: 300000, winner: 'other', paid: true, paidOverride: 26000 } }))[1];
+  assert.equal(r.expected, 25000);                         // what the bid says
+  assert.equal(r.paidAmount, 26000);                       // what you really paid
+  assert.equal(r.myDividend, 24000);                       // 50,000 - 26,000
+  assert.equal(r.roundOff, 1000);
+  const s = summarize(fifty({ 2: { bid: 300000, winner: 'other', paid: true, paidOverride: 26000 } }));
+  assert.equal(s.totalPaid, 26000);
+  assert.equal(s.totalDividend, 24000);
+});
+
+test('a typed amount only counts once it is marked paid, and never after you took the chit', () => {
+  assert.equal(paidDividend(fifty({ 2: { bid: 300000, winner: 'other', paidOverride: 26000 } }), 2), null);   // not marked paid
+  const mine = fifty({ 2: { bid: 300000, winner: 'me', paid: true, paidOverride: 26000 }, 3: { bid: 350000, winner: 'other', paid: true, paidOverride: 44000 } });
+  assert.equal(rows(mine)[2].myDividend, 0);               // auction 3 is after I took it: full installment, no dividend
+  assert.equal(paidDividend(mine, 3), null);
+  assert.equal(paidDividend(fifty({ 1: { paid: true, paidOverride: 49000 } }), 1), null);   // month 1 has no dividend
+});
+
+test('a dividend can be known from the payment even before the bid is entered', () => {
+  const r = rows(fifty({ 2: { paid: true, paidOverride: 26000 } }))[1];
+  assert.equal(r.myDividend, 24000);
+  assert.equal(r.bid, null);
+});
+
+test('the decision uses the dividend you really got for auctions you already paid', () => {
+  const c = fifty({ 2: { bid: 300000, winner: 'other', paid: true, paidOverride: 26000 } });
+  const row = schedule(c, 3, 420000).rows[1];
+  assert.equal(row.waitPay, 26000);
+  assert.equal(row.takePay, 26000);                        // taking at 3: auction 2 is the same for both paths
+  assert.equal(row.origin, 'what you paid');
+});
+
+// ---- month by month ----
+const monthly = (entries = {}) => ({ id: 'a', name: 'Alpha', value: 100000, members: 10, startDate: '2026-01-05', entries });
+const fourMonthly = (entries = {}) => ({ id: 'b', name: 'Beta', value: 200000, members: 5, startDate: '2026-01-20', frequency: 4, entries });
+
+test('month plan: each calendar month lists the chits that fall due, with the money needed', () => {
+  const plan = monthPlan([monthly(), fourMonthly()]);
+  assert.deepEqual(plan.slice(0, 5).map((m) => m.key), ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05']);
+  assert.deepEqual(plan[0].items.map((x) => x.chit.name), ['Alpha', 'Beta']);        // sorted by due date
+  assert.equal(plan[0].toPay, 10000 + 40000);                                           // both auction 1, full installments
+  assert.equal(plan[1].items.length, 1);                                                // Feb: only the monthly chit
+  assert.equal(plan[1].pending, 1);                                                     // its bid is not recorded yet
+  assert.deepEqual(plan[4].items.map((x) => x.chit.name), ['Alpha', 'Beta']);           // May: both again (Beta auction 2)
+});
+
+test('month plan: paid amounts are split out, fully paid early months are hidden', () => {
+  const a = monthly({ 1: { paid: true, paidOverride: 10000 } });
+  const b = fourMonthly({ 1: { paid: true } });
+  const plan = monthPlan([a, b]);
+  assert.equal(plan[0].key, '2026-02');                                                 // January is fully paid
+  const jan = monthPlan([monthly(), fourMonthly({ 1: { paid: true } })])[0];
+  assert.equal(jan.toPay, 10000);
+  assert.equal(jan.paid, 40000);
+  assert.deepEqual(monthPlan([]), []);
+});
+
+test('month plan: a recorded bid lowers that month\'s amount and clears the pending flag', () => {
+  const a = monthly({ 2: { bid: 82000, winner: 'other' } });                            // 18,000 / 8 = 2,250 dividend
+  const feb = monthPlan([a]).find((m) => m.key === '2026-02');
+  assert.equal(feb.toPay, 10000 - 2250);
+  assert.equal(feb.pending, 0);
 });

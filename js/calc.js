@@ -7,6 +7,9 @@
 //    who still have NOT taken the chit after that month: (N - month) of them.
 //  - Month N: the one remaining member gets the full value, no discount.
 //  - Members who already took the chit (agent included) always pay the full installment.
+//  - The dividend you really got is installment - what you actually paid (the agent rounds the amount,
+//    e.g. 25,000 due but 26,000 paid means a dividend of 24,000). When you typed that amount it wins
+//    over the dividend worked out from the bid.
 
 export function addMonths(iso, n) {
   const [y, m, d] = iso.split('-').map(Number);
@@ -47,6 +50,18 @@ function winnerOf(chit, n, taken) {
   return entryOf(chit, n).winner || null;
 }
 
+/**
+ * Dividend you really got in auction n, worked out from what you paid: installment - amount paid.
+ * null when you did not type a paid amount, or when no dividend applies (month 1, last month, after you took the chit).
+ */
+export function paidDividend(chit, n, taken = takenMonth(chit)) {
+  const e = entryOf(chit, n);
+  const isAuction = n > 1 && n < chit.members;
+  const beforeTaking = taken == null || n < taken;
+  if (!isAuction || !beforeTaking || !e.paid || typeof e.paidOverride !== 'number') return null;
+  return Math.max(0, installmentOf(chit) - e.paidOverride);
+}
+
 /** One derived row per month: what happened, and what I owe / owed. */
 export function rows(chit) {
   const { members, value } = chit;
@@ -56,15 +71,18 @@ export function rows(chit) {
     const e = entryOf(chit, n);
     const bid = bidOf(chit, n);
     const due = dueDate(chit, n);
-    const perHead = n > 1 && n < members && bid != null ? (value - bid) / (members - n) : 0;
-    const myDividend = taken != null && n >= taken ? 0 : perHead;
-    const expected = base - myDividend;
+    const perHead = n > 1 && n < members && bid != null ? (value - bid) / (members - n) : 0;   // from the bid
+    const beforeTaking = taken == null || n < taken;
+    const myDividend = beforeTaking ? paidDividend(chit, n, taken) ?? perHead : 0;
+    const expected = base - (beforeTaking ? perHead : 0);                                      // what the bid says to pay
     const winner = winnerOf(chit, n, taken);
     const paid = !!e.paid;
+    const typed = paid && typeof e.paidOverride === 'number';
     return {
       n, due, bid, winner, perHead, myDividend, expected, paid,
       paidDate: e.paidDate,
-      paidAmount: paid ? (typeof e.paidOverride === 'number' ? e.paidOverride : expected) : null,
+      paidAmount: paid ? (typed ? e.paidOverride : expected) : null,
+      roundOff: typed ? e.paidOverride - expected : 0,
       // The last month's prize only counts once that month has arrived.
       prize: winner === 'me' && bid != null && (n < members || due <= todayISO()) ? bid : 0,
     };
@@ -102,7 +120,7 @@ export function summarize(chit) {
       totalPrize += r.prize;
       flows.push({ date: r.due, amount: r.prize });
     }
-    if (r.bid != null) totalDividend += r.myDividend;
+    totalDividend += r.myDividend;
   }
   flows.sort((a, b) => a.date.localeCompare(b.date));
 
@@ -130,4 +148,34 @@ export function portfolio(chits) {
     .filter((x) => x.due)
     .sort((a, b) => a.due.date.localeCompare(b.due.date));
   return { totalPaid: total('totalPaid'), totalPrize: total('totalPrize'), net: total('net'), upcoming };
+}
+
+/**
+ * Every chit's payments grouped by calendar month (key 'YYYY-MM'), starting at the earliest month that still has
+ * something unpaid. toPay = what is still to pay that month (up to: an auction without a bid yet shows the full
+ * installment, the dividend will lower it); pending = how many of those auctions still need a bid.
+ */
+export function monthPlan(chits) {
+  const byMonth = new Map();
+  for (const chit of chits) {
+    for (const row of rows(chit)) {
+      const key = row.due.slice(0, 7);
+      if (!byMonth.has(key)) byMonth.set(key, []);
+      byMonth.get(key).push({ chit, row });
+    }
+  }
+  const keys = [...byMonth.keys()].sort();
+  const first = keys.findIndex((k) => byMonth.get(k).some((x) => !x.row.paid));
+  const sum = (items, pick) => items.reduce((s, x) => s + pick(x.row), 0);
+  return (first < 0 ? [] : keys.slice(first)).map((key) => {
+    const items = byMonth.get(key).sort((a, b) => a.row.due.localeCompare(b.row.due) || a.chit.name.localeCompare(b.chit.name));
+    const unpaid = items.filter((x) => !x.row.paid);
+    const paid = items.filter((x) => x.row.paid);
+    return {
+      key, items,
+      toPay: sum(unpaid, (r) => r.expected),
+      paid: sum(paid, (r) => r.paidAmount),
+      pending: unpaid.filter((x) => x.row.bid == null).length,
+    };
+  });
 }

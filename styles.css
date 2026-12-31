@@ -204,3 +204,12 @@ table.dense th, table.dense td { padding: 6px 5px; }
 /* display:flex on .field would otherwise win over the hidden attribute */
 [hidden] { display: none !important; }
 .interest { margin-top: 18px; }
+
+.ico-cal { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'/%3E%3C/svg%3E"); }
+.plan-month { margin-top: 18px; }
+.plan-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-bottom: 6px; }
+.plan-head h2 { margin: 0; }
+.plan-total { display: flex; flex-direction: column; align-items: flex-end; }
+.plan-total strong { font-size: 1.15rem; }
+.plan-total small { color: var(--muted); }
+.plan-total .ok { color: var(--good); }

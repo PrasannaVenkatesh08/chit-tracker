@@ -19,7 +19,7 @@
 //   'simple'   : bid x rate x years        (the same interest every year)
 //   'compound' : bid x ((1 + rate)^years - 1)   (interest earns interest; the default)
 // Time is counted in real months: the gap between auctions is `frequency` months (e.g. every 4 months).
-import { bidOf, installmentOf, frequencyOf } from './calc.js';
+import { bidOf, installmentOf, frequencyOf, paidDividend } from './calc.js';
 
 export const RATES = [5, 8, 10, 12, 15, 18];
 
@@ -29,6 +29,8 @@ function dividendPlan(chit, t, bid, futureDividend) {
   const assumed = futureDividend ?? own;
   const at = (m) => {
     if (m === t) return { value: own, origin: 'tested bid' };
+    const actual = paidDividend(chit, m);
+    if (actual != null) return { value: actual, origin: 'what you paid' };
     const known = bidOf(chit, m);
     if (known != null) return { value: (V - known) / (N - m), origin: 'recorded' };
     return { value: assumed, origin: futureDividend != null ? 'your estimate' : 'same as this auction' };

@@ -1,8 +1,10 @@
 import { h, money, pct, fmtDate, toast, openForm, confirmDialog } from './dom.js';
-import { summarize, portfolio, rows, entryOf, installmentOf, todayISO, frequencyOf, frequencyText } from './calc.js';
+import { summarize, portfolio, rows, entryOf, installmentOf, todayISO, frequencyOf, frequencyText, dueDate, paidDividend } from './calc.js';
 import { load, save, newId } from './store.js';
 import { decisionCard } from './decision-view.js';
 import { settingsView } from './settings-view.js';
+import { monthsView } from './months-view.js';
+import { paymentRow } from './payment-row.js';
 import { APP_VERSION } from './version.js';
 import { hardRefresh, watchForUpdates } from './update.js';
 
@@ -72,7 +74,7 @@ async function editMonth(chit, n) {
     ] : []),
     { key: 'paid', label: `I paid for this auction (expected ${money(row.expected)})`, type: 'checkbox' },
     { key: 'paidDate', label: 'Paid on', type: 'date' },
-    { key: 'paidOverride', label: 'Amount actually paid, only if different (₹)', type: 'number', min: 0 },
+    { key: 'paidOverride', label: `Amount you actually paid, round-off included (₹). Leave empty if exactly ${money(row.expected)}. Your dividend = installment ${money(installmentOf(chit))} − this amount`, type: 'number', min: 0 },
   ];
   const res = await openForm({
     title: `Auction ${n} · ${fmtDate(row.due)}`, fields,
@@ -83,15 +85,18 @@ async function editMonth(chit, n) {
   if (res.bid != null && res.bid > chit.value) return toast('Bid can not be more than the chit value.');
   const alreadyMine = Object.keys(chit.entries).find((m) => Number(m) !== n && chit.entries[m].winner === 'me');
   if (res.winner === 'me' && alreadyMine) return toast(`You already took this chit in auction ${alreadyMine}.`);
+  if (res.paidOverride != null) res.paid = true;   // typing what you paid means you paid
   const clean = Object.fromEntries(Object.entries(res).filter(([, v]) => v !== null && v !== '' && v !== false));
   if (Object.keys(clean).length) chit.entries[n] = clean;
   else delete chit.entries[n];
   persist();
+  const dividend = paidDividend(chit, n);
+  if (dividend != null) toast(`Dividend counted: ${money(dividend)} (${money(installmentOf(chit))} − ${money(res.paidOverride)} paid)`);
 }
 
 function togglePaid(chit, n) {
   const e = (chit.entries[n] ??= {});
-  if (e.paid) { delete e.paid; delete e.paidDate; }
+  if (e.paid) { delete e.paid; delete e.paidDate; delete e.paidOverride; }
   else { e.paid = true; e.paidDate = todayISO(); }
   if (!Object.keys(e).length) delete chit.entries[n];
   persist();
@@ -112,6 +117,7 @@ function dashboardView() {
       h('div', { class: 'hero-row' },
         h('div', {}, h('span', { class: 'label' }, 'Paid so far'), h('b', {}, money(p.totalPaid))),
         h('div', {}, h('span', { class: 'label' }, 'Prize received'), h('b', {}, money(p.totalPrize))))),
+    nextAuctions(),
     p.upcoming.length > 0 && h('h2', {}, 'Next dues'),
     h('ul', { class: 'list' }, p.upcoming.slice(0, 5).map(({ chit, due, overdue }) =>
       h('li', { class: overdue ? 'overdue' : '' },
@@ -122,6 +128,22 @@ function dashboardView() {
       h('strong', {}, 'No chits yet'), h('p', {}, 'Add your first chit to start tracking payments and see if taking it early is worth it.')),
     h('ul', { class: 'cards' }, db.chits.map(chitCard)),
     h('button', { class: 'btn primary block', onclick: () => addOrEditChit() }, '+ Add chit'));
+}
+
+/** One quick action per chit: the next auction whose bid is not recorded yet. */
+function nextAuctions() {
+  const items = db.chits
+    .map((chit) => ({ chit, n: summarize(chit).auctionMonth }))
+    .filter((x) => x.n != null)
+    .map((x) => ({ ...x, date: dueDate(x.chit, x.n) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!items.length) return null;
+  return h('div', {},
+    h('h2', {}, 'Update next auction'),
+    h('ul', { class: 'list' }, items.map(({ chit, n, date }) =>
+      h('li', { class: date < todayISO() ? 'overdue' : '' },
+        h('div', {}, h('strong', {}, chit.name), h('small', {}, `Auction ${n} · ${fmtDate(date)}`)),
+        h('button', { class: 'btn primary small', onclick: () => editMonth(chit, n) }, 'Enter bid')))));
 }
 
 function chitCard(chit) {
@@ -137,28 +159,7 @@ function chitCard(chit) {
     h('button', { class: 'icon-btn', 'aria-label': `Delete ${chit.name}`, title: 'Delete chit', onclick: () => deleteChit(chit) }, ''));
 }
 
-function monthRow(chit, r) {
-  const overdue = !r.paid && r.due < todayISO();
-  const N = chit.members;
-  let detail;
-  if (r.n === 1) detail = 'Agent takes the pot';
-  else if (r.n === N) detail = r.winner === 'me' ? `You take the full ${money(chit.value)}` : 'Last member takes the full pot';
-  else if (r.bid == null) detail = 'Bid not recorded yet';
-  else {
-    detail = [`Bid ${money(r.bid)}`, r.winner === 'me' ? 'You won' : r.winner ? 'Someone else won' : null,
-      r.myDividend ? `Dividend ${money(r.myDividend)}` : null].filter(Boolean).join(' · ');
-  }
-  return h('li', { class: r.paid ? 'paid' : overdue ? 'overdue' : '' },
-    h('button', { class: 'row-btn', onclick: () => editMonth(chit, r.n) },
-      h('span', { class: 'm' }, `Auction ${r.n}`),
-      h('span', { class: 'a' }, money(r.paid ? r.paidAmount : r.expected)),
-      h('span', { class: 'x' }, `${fmtDate(r.due)}${overdue ? ' · overdue' : ''} · ${detail}`)),
-    h('button', {
-      class: `paid-toggle ${r.paid ? 'on' : ''}`, 'aria-pressed': String(r.paid),
-      'aria-label': `${r.paid ? 'Unmark' : 'Mark'} auction ${r.n} as paid`,
-      onclick: () => togglePaid(chit, r.n),
-    }, r.paid ? 'Paid' : 'Mark paid'));
-}
+const monthRow = (chit, r) => paymentRow(chit, r, { onEdit: () => editMonth(chit, r.n), onToggle: () => togglePaid(chit, r.n) });
 
 const TABS = [['auctions', 'Auctions'], ['decide', 'Should I take it?']];
 
@@ -186,7 +187,11 @@ function chitView(chit) {
     tabs,
     chitTab === 'decide'
       ? decisionCard(chit)
-      : h('ul', { class: 'months' }, rows(chit).map((r) => monthRow(chit, r))));
+      : [
+        s.auctionMonth != null && h('button', { class: 'btn primary block', onclick: () => editMonth(chit, s.auctionMonth) },
+          `Update auction ${s.auctionMonth} (${fmtDate(dueDate(chit, s.auctionMonth))})`),
+        h('ul', { class: 'months' }, rows(chit).map((r) => monthRow(chit, r))),
+      ]);
 }
 
 // ---------- router ----------
@@ -204,7 +209,8 @@ const navLink = (href, label, current, ...extra) =>
 
 function sideNav(route, activeId) {
   return h('nav', { id: 'sidenav', class: 'sidenav', 'aria-label': 'Main' },
-    navLink('#/', 'Home', route !== 'chit' && route !== 'settings', h('i', { class: 'ico ico-home' })),
+    navLink('#/', 'Home', !['chit', 'settings', 'months'].includes(route), h('i', { class: 'ico ico-home' })),
+    navLink('#/months', 'Month by month', route === 'months', h('i', { class: 'ico ico-cal' })),
     h('h2', {}, 'My chits'),
     db.chits.length === 0 && h('p', { class: 'hint nav-empty' }, 'No chits yet.'),
     db.chits.map((c) => navLink(`#/chit/${c.id}`, c.name, route === 'chit' && c.id === activeId,
@@ -219,6 +225,7 @@ function render() {
   let view;
   if (route !== 'chit') chitTab = 'auctions';
   if (route === 'settings') view = settingsView(db, (doc) => { db = doc; render(); });
+  else if (route === 'months') view = monthsView(db.chits, { edit: editMonth, togglePaid });
   else if (route === 'chit' && chit) view = chitView(chit);
   else view = dashboardView();
   root.replaceChildren(...[

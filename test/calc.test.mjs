@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rows, summarize, takenMonth, dueDate } from '../js/calc.js';
+import { looksLikeClientId } from '../js/drive.js';
 import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait } from '../js/decision.js';
 
 // The worked example: 2L chit, 10 members, 20K installment.
@@ -226,4 +227,12 @@ test('tax on 5.2L at 10% for 3 years (auction 3): compound 51,636, simple 46,800
 
 test('simple-interest tax also moves the break-even bid up', () => {
   assert.ok(breakEvenBid(big(), 2, 0.1, { tax: 0.3, mode: 'simple' }) > breakEvenBid(big(), 2, 0.1, { mode: 'simple' }));
+});
+
+test('Google Client ID shape check', () => {
+  assert.ok(looksLikeClientId('1234567890-abc123def456.apps.googleusercontent.com'));
+  assert.ok(!looksLikeClientId('GOCSPX-someClientSecret'));          // a client secret
+  assert.ok(!looksLikeClientId('my-project-123456'));                // a project id
+  assert.ok(!looksLikeClientId(' 1234567890-abc.apps.googleusercontent.com'));   // stray space
+  assert.ok(!looksLikeClientId(''));
 });

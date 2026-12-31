@@ -19,8 +19,14 @@ function loadGis() {
   });
 }
 
+/** A Web client ID looks like 1234567890-abcdef123.apps.googleusercontent.com (not a secret, not a project ID). */
+export const looksLikeClientId = (id) => /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/i.test(id);
+
 async function getToken(clientId) {
   if (!clientId) throw new Error('Add your Google Client ID in Settings first.');
+  if (!looksLikeClientId(clientId)) {
+    throw new Error('That is not a Google Client ID. It must look like 1234567890-abc123.apps.googleusercontent.com (no spaces, nothing extra).');
+  }
   if (token && Date.now() < tokenExpiry) return token;
   await loadGis();
   return new Promise((resolve, reject) => {

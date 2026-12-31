@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { guessCategory, learnCategory, addCategory, categoryList, categoryOf, merchantKey } from '../js/categories.js';
 import { parseMessage, parseMessages, splitMessages, parseDate, parseAmount } from '../js/sms.js';
-import { addExpense, updateExpense, removeExpense, monthSummary, shiftMonth, daysIn, addToInbox, acceptSuggestion, skipSuggestion, inboxOf, expensesOf } from '../js/spending.js';
+import { addExpense, updateExpense, removeExpense, monthSummary, shiftMonth, daysIn, addToInbox, acceptSuggestion, skipSuggestion, inboxOf, expensesOf, entriesByDay, setTarget, targetOf, budgetRow, groupBudgets } from '../js/spending.js';
 import { savingsAdvice } from '../js/savings.js';
 
 const TODAY = '2026-12-31';
@@ -207,4 +207,73 @@ test('savingsAdvice: an empty month has nothing to say', () => {
   const a = savingsAdvice(mk(), '2026-12', TODAY);
   assert.equal(a.hasData, false);
   assert.deepEqual([a.room, a.small, a.recurring, a.potential, a.chitLoad], [[], [], [], 0, null]);
+});
+
+// ---------------- day by day list, filter, targets ----------------
+test('entriesByDay: newest day first, day totals, investments counted as saved, one-group filter', () => {
+  const db = mk();
+  spend(db, '2026-12-01', 3000, 'groceries');
+  spend(db, '2026-12-10', 500, 'food');
+  spend(db, '2026-12-10', 2500, 'food');
+  spend(db, '2026-12-10', 5000, 'invest');
+  spend(db, '2026-11-30', 999, 'food');                                      // another month: not in the list
+  const all = entriesByDay(db, '2026-12');
+  assert.deepEqual(all.days.map((d) => d.date), ['2026-12-10', '2026-12-01']);
+  assert.deepEqual(all.days[0].items.map((e) => e.amount), [5000, 2500, 500]);   // biggest first within a day
+  assert.deepEqual([all.days[0].spent, all.days[0].saved], [3000, 5000]);
+  assert.deepEqual([all.count, all.spent, all.saved], [4, 6000, 5000]);
+  const food = entriesByDay(db, '2026-12', 'food');
+  assert.deepEqual([food.days.length, food.count, food.spent, food.saved], [1, 2, 3000, 0]);
+  const none = entriesByDay(db, '2026-12', 'pets');
+  assert.deepEqual([none.days, none.count], [[], 0]);
+});
+
+test('targets: set, change, remove; bad values are refused', () => {
+  const db = mk();
+  assert.equal(targetOf(db, 'food'), null);
+  setTarget(db, 'food', 8000);
+  assert.equal(targetOf(db, 'food'), 8000);
+  setTarget(db, 'food', 9000);
+  assert.equal(targetOf(db, 'food'), 9000);
+  setTarget(db, 'food', null);
+  assert.equal(targetOf(db, 'food'), null);
+  assert.throws(() => setTarget(db, 'food', -5), /more than 0/);
+});
+
+test('budgetRow: ok, near (80%+), over; saving groups are goals', () => {
+  const food = { id: 'food', kind: 'want' };
+  const save = { id: 'invest', kind: 'saving' };
+  assert.equal(budgetRow(food, 1000, null).state, 'none');
+  assert.equal(budgetRow(food, 7000, 10000).state, 'ok');
+  assert.equal(budgetRow(food, 8000, 10000).state, 'near');
+  assert.equal(budgetRow(food, 10000, 10000).state, 'near');                 // exactly on target is not over
+  const over = budgetRow(food, 12500, 10000);
+  assert.deepEqual([over.state, over.left, over.ratio], ['over', -2500, 1.25]);
+  assert.equal(budgetRow(save, 4000, 5000).state, 'short');
+  assert.equal(budgetRow(save, 5000, 5000).state, 'met');
+});
+
+test('groupBudgets: every group is listed, with this month\'s total and its target', () => {
+  const db = mk();
+  spend(db, '2026-12-03', 9000, 'food');
+  spend(db, '2026-11-03', 1000, 'food');
+  setTarget(db, 'food', 8000);
+  setTarget(db, 'fun', 1000);
+  const rows = groupBudgets(db, '2026-12');
+  const food = rows.find((r) => r.category.id === 'food');
+  assert.deepEqual([food.total, food.count, food.target, food.state, food.left], [9000, 1, 8000, 'over', -1000]);
+  const fun = rows.find((r) => r.category.id === 'fun');
+  assert.deepEqual([fun.total, fun.count, fun.state], [0, 0, 'ok']);        // a target but no spending yet
+  assert.equal(rows.find((r) => r.category.id === 'rent').state, 'none');
+  assert.equal(rows.length, categoryList(db).length);
+});
+
+test('savingsAdvice: going over a target you set is room, and it says so', () => {
+  const db = mk();
+  spend(db, '2026-12-05', 10000, 'food');                                    // trim alone: 2,000
+  setTarget(db, 'food', 6000);                                               // over by 4,000
+  const r = savingsAdvice(db, '2026-12', TODAY).room[0];
+  assert.deepEqual([r.category.id, r.potential, r.why, r.over], ['food', 4000, 'over-target', 4000]);
+  setTarget(db, 'food', 9500);                                               // over by 500: the 20% trim is bigger
+  assert.equal(savingsAdvice(db, '2026-12', TODAY).room[0].why, 'trim');
 });

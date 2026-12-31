@@ -6,6 +6,7 @@ import { settingsView } from './settings-view.js';
 import { monthsView, scrollToThisMonth } from './months-view.js';
 import { reportView } from './report-view.js';
 import { spendView } from './spend-view.js';
+import { sideNav, pageKey, revealGroupOf } from './nav.js';
 import { DEFAULT_PAYEE, ownerIdOf, payeeIdOf, payeeList, payeeName } from './payees.js';
 import { paymentRow, earlierRow } from './payment-row.js';
 import { APP_VERSION } from './version.js';
@@ -300,40 +301,18 @@ const setNav = (open) => {
 };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setNav(false); });
 
-const navLink = (href, label, current, ...extra) =>
-  h('a', { href, class: 'nav-item', 'aria-current': current ? 'page' : null }, ...extra, h('span', {}, label));
-
-// The Chit Fund group in the side menu: [link, label, routes that count as "here", icon]. A single chit's page belongs to the Chit List.
-const CHIT_FUND_PAGES = [
-  ['#/chits', 'Chit List', ['chits', 'chit'], 'ico-list'],
-  ['#/expenses', 'Chit Payments', ['expenses'], 'ico-chart'],
-  ['#/months', 'Month Report', ['months'], 'ico-cal'],
-];
-const inChitFund = (route) => CHIT_FUND_PAGES.some(([, , routes]) => routes.includes(route));
-let chitFundOpen = true;   // whether the group is unfolded in the menu
-
-function sideNav(route) {
-  return h('nav', { id: 'sidenav', class: 'sidenav', 'aria-label': 'Main' },
-    navLink('#/', 'Home', !inChitFund(route) && route !== 'settings' && route !== 'spending', h('i', { class: 'ico ico-home' })),
-    navLink('#/spending', 'Expenses', route === 'spending', h('i', { class: 'ico ico-spend' })),
-    h('details', { class: 'nav-group', open: chitFundOpen, ontoggle: (e) => { chitFundOpen = e.target.open; } },
-      h('summary', { class: 'nav-item' }, h('i', { class: 'ico ico-wallet' }), h('span', {}, 'Chit Fund')),
-      h('div', { class: 'nav-sub' }, CHIT_FUND_PAGES.map(([href, label, routes, icon]) =>
-        navLink(href, label, routes.includes(route), h('i', { class: `ico ${icon}` }))))),
-    navLink('#/settings', 'Settings & sync', route === 'settings', h('i', { class: 'ico ico-gear' })));
-}
-
 // fresh = opening a page (start at the top, or at this month); otherwise we just redrew after a change: stay where you were.
 function render({ fresh = false } = {}) {
   const scrolled = window.scrollY;
-  if (fresh && inChitFund(location.hash.split('/')[1])) chitFundOpen = true;   // arriving on one of its pages unfolds the group
   const [, route, id] = location.hash.split('/');
+  const key = pageKey(route, id);
+  if (fresh) revealGroupOf(key);   // arriving on a page of a menu group unfolds that group
   const chit = db.chits.find((c) => c.id === id);
   let view;
   if (route !== 'chit') chitTab = 'auctions';
   if (route === 'settings') view = settingsView(db, (doc) => { db = doc; render(); }, persist);
   else if (route === 'expenses') view = reportView(db, render);
-  else if (route === 'spending') view = spendView(db, { persist, saveOnly: () => save(db), rerender: render });
+  else if (route === 'spending') view = spendView(db, { persist, saveOnly: () => save(db), rerender: render }, key.split('/')[1]);
   else if (route === 'chits') view = chitListView();
   else if (route === 'months') view = monthsView(db.chits, { edit: editMonth, togglePaid });
   else if (route === 'chit' && chit) view = chitView(chit);
@@ -344,7 +323,7 @@ function render({ fresh = false } = {}) {
       h('button', { class: 'menu-btn', 'aria-label': 'Menu', 'aria-controls': 'sidenav', 'aria-expanded': 'false', onclick: () => setNav(!document.body.classList.contains('nav-open')) }, h('i', { class: 'ico ico-menu' })),
       h('a', { href: '#/', class: 'brand' }, h('span', { class: 'logo' }, '₹'), 'Finance')),
     h('div', { class: 'shell' },
-      sideNav(route),
+      sideNav(key, db),
       h('div', { class: 'scrim', onclick: () => setNav(false) }),
       h('main', { class: 'content' }, view, h('footer', { class: 'version' }, `Version ${APP_VERSION}`))),
   ].filter(Boolean)); // replaceChildren would print a literal "false" for the banner when there is no update

@@ -4,6 +4,7 @@
 //   room       the categories where money can realistically be freed, each with an amount per month:
 //                - trim: want-categories can usually lose ~20%, need-categories ~8%, fixed ones (rent, EMI, insurance) 0
 //                - above your usual: this month is 25%+ above your own average of the last 3 months
+//                - over target: you went past the monthly target you set for that group
 //              the amount is the bigger of the two (they describe the same money, so they are not added together)
 //   potential  all the room added up
 //   rate       share of income you kept (income - spent) / income, when you gave an income; target 20%
@@ -12,7 +13,7 @@
 //   recurring  the same merchant charging about the same amount in 2+ of the last 4 months (subscriptions)
 //   chitLoad   how much of your income the chits take this month, flagged above 35%
 import { KINDS } from './categories.js';
-import { monthSummary, monthsBefore } from './spending.js';
+import { monthSummary, monthsBefore, targetOf } from './spending.js';
 
 export const TARGETS = { saving: 0.2, needs: 0.5, wants: 0.3, chitLimit: 0.35 };
 const MIN_ROOM = 200;           // a tip worth less than this a month is just noise
@@ -24,7 +25,7 @@ const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 /** Where there is room in this month, biggest first. */
-function roomIn(cur, past) {
+function roomIn(db, cur, past) {
   const rows = [];
   for (const row of cur.categories) {
     const { kind, id } = row.category;
@@ -33,8 +34,11 @@ function roomIn(cur, past) {
     const before = past.map((m) => m.categories.find((c) => c.category.id === id)?.total ?? 0);
     const usual = before.length ? mean(before) : null;
     const above = usual != null && usual > 0 && row.total > usual * (1 + ABOVE_USUAL) ? row.total - usual : 0;
-    const potential = Math.max(trim, above);
-    if (potential >= MIN_ROOM) rows.push({ category: row.category, total: row.total, usual, above, trim, potential, why: above > trim ? 'above-usual' : 'trim', trimPercent: TRIM[kind] });
+    const target = targetOf(db, id);
+    const over = target > 0 && row.total > target ? row.total - target : 0;
+    const potential = Math.max(trim, above, over);
+    const why = over === potential && over > 0 ? 'over-target' : above === potential && above > 0 ? 'above-usual' : 'trim';
+    if (potential >= MIN_ROOM) rows.push({ category: row.category, total: row.total, usual, above, over, target, trim, potential, why, trimPercent: TRIM[kind] });
   }
   return rows.sort((a, b) => b.potential - a.potential);
 }
@@ -75,7 +79,7 @@ export function savingsAdvice(db, key, today) {
   const cur = monthSummary(db, key, today);
   const past = monthsBefore(db, key, 3).filter((m) => m.count > 0);
   const income = db.income > 0 ? Number(db.income) : null;
-  const room = roomIn(cur, past);
+  const room = roomIn(db, cur, past);
   const split = income ? {
     needs: (cur.byKind.fixed + cur.byKind.need) / income,
     wants: cur.byKind.want / income,

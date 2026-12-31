@@ -5,10 +5,11 @@
 // db.ignored          [key]  messages you skipped, so pasting them again does not suggest them again
 // db.merchantCategory { merchantKey: categoryId }  what you chose before (see categories.js)
 // db.income           your monthly income (optional, only used for the savings advice)
+// db.targets          { categoryId: amount }  your monthly target per group: a limit for spending groups, a goal for saving ones
 //
 // Money you put into investments counts as SAVED, not spent. Chit payments come from the Chit Fund pages and are
 // shown on their own line (and count as saved too: you get that money back as the prize).
-import { categoryOf, guessCategory, learnCategory } from './categories.js';
+import { categoryList, categoryOf, guessCategory, learnCategory } from './categories.js';
 import { periodReport } from './report.js';
 import { newId } from './store.js';
 
@@ -92,6 +93,12 @@ export function skipSuggestion(db, id) {
 
 const KIND_ORDER = ['fixed', 'need', 'want', 'saving'];
 
+/** One month's expenses, newest day first (biggest first within a day). */
+const monthItems = (db, key) => {
+  const { from, to } = monthRange(key);
+  return expensesOf(db).filter((e) => e.date >= from && e.date <= to).sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
+};
+
 /**
  * Everything for one month ('2026-12').
  *   spent       money gone on expenses (not investments); saved = investments you typed in
@@ -103,7 +110,7 @@ const KIND_ORDER = ['fixed', 'need', 'want', 'saving'];
  */
 export function monthSummary(db, key, today) {
   const { from, to } = monthRange(key);
-  const items = expensesOf(db).filter((e) => e.date >= from && e.date <= to).sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
+  const items = monthItems(db, key);
   const byCategory = new Map();
   const days = Array(daysIn(key)).fill(0);
   let spent = 0;
@@ -131,3 +138,59 @@ export function monthSummary(db, key, today) {
 
 /** The n months before `key`, oldest first, as summaries (months with no expenses are included as zeros). */
 export const monthsBefore = (db, key, n) => Array.from({ length: n }, (_, i) => monthSummary(db, shiftMonth(key, i - n), null));
+
+/**
+ * The month as a day-by-day list, newest day first, optionally only one group ('all' = every group).
+ * Each day: { date, items, spent, saved }. Money put into saving groups counts as saved, never as spent.
+ */
+export function entriesByDay(db, key, groupId = 'all') {
+  const days = new Map();
+  const total = { count: 0, spent: 0, saved: 0 };
+  for (const e of monthItems(db, key)) {
+    if (groupId !== 'all' && e.category !== groupId) continue;
+    const part = categoryOf(db, e.category).kind === 'saving' ? 'saved' : 'spent';
+    const day = days.get(e.date) ?? { date: e.date, items: [], spent: 0, saved: 0 };
+    day.items.push(e);
+    day[part] += e.amount;
+    days.set(e.date, day);
+    total.count += 1;
+    total[part] += e.amount;
+  }
+  return { days: [...days.values()], ...total };
+}
+
+// ---------- monthly targets per group ----------
+
+const NEAR = 0.8;                                    // from 80% of a spending target we say "nearly there"
+
+export const targetOf = (db, id) => db.targets?.[id] ?? null;
+
+/** Sets a group's monthly target; an empty value (or 0) removes it. */
+export function setTarget(db, id, amount) {
+  const next = { ...(db.targets ?? {}) };
+  if (amount == null || amount === 0) delete next[id];
+  else if (amount > 0) next[id] = amount;
+  else throw new Error('The target must be more than 0. Leave it empty to remove it.');
+  db.targets = next;
+}
+
+/**
+ * A group's spending against its target. state: 'none' (no target), 'ok', 'near' (80%+), 'over';
+ * saving groups are a goal instead: 'short' or 'met'. left = target - total (negative when over).
+ */
+export function budgetRow(category, total, target) {
+  if (!(target > 0)) return { category, total, target: null, left: null, ratio: null, state: 'none' };
+  const ratio = total / target;
+  const state = category.kind === 'saving' ? (total >= target ? 'met' : 'short') : total > target ? 'over' : ratio >= NEAR ? 'near' : 'ok';
+  return { category, total, target, left: target - total, ratio, state };
+}
+
+/** Every group (even with no spending) with this month's total, entry count and target status. */
+export function groupBudgets(db, key) {
+  const items = monthItems(db, key);
+  return categoryList(db).map((category) => {
+    const mine = items.filter((e) => e.category === category.id);
+    const total = mine.reduce((s, e) => s + e.amount, 0);
+    return { ...budgetRow(category, total, targetOf(db, category.id)), count: mine.length };
+  });
+}

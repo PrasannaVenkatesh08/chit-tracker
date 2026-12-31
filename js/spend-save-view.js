@@ -4,7 +4,9 @@ import { savingsAdvice, TARGETS } from './savings.js';
 
 const percent = (x) => `${Math.round(x * 100)}%`;
 
-const roomText = (r) => (r.why === 'above-usual'
+const roomText = (r) => (r.why === 'over-target'
+  ? `${money(r.total)} this month, ${money(r.over)} over your target of ${money(r.target)}. Getting back to the target frees that.`
+  : r.why === 'above-usual'
   ? `${money(r.total)} this month, ${money(r.above)} above your usual ${money(r.usual)}. Getting back to normal frees that.`
   : `${money(r.total)} this month. Trimming ${percent(r.trimPercent)} of it frees about ${money(r.potential)}.`);
 

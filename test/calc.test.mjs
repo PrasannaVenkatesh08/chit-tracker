@@ -5,6 +5,26 @@ import { looksLikeClientId } from '../js/drive.js';
 import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait } from '../js/decision.js';
 
 // The worked example: 2L chit, 10 members, 20K installment.
+// The referee for break-even tests, written straight from the definition and sharing no code with the app's maths:
+// put every rupee of each path on its real date, grow it to the last auction at the same yearly return, and find
+// the return at which both paths end with the same wealth. (No tax, no inflation.)
+function refereeBreakEven(c, t, bid, mode = 'compound') {
+  const { rows } = schedule(c, t, bid);
+  const f = c.frequency || 1;
+  const growth = (rate, years) => (mode === 'simple' ? 1 + rate * years : (1 + rate) ** years);
+  const lead = (rate) => rows.reduce((sum, r) => {
+    const years = ((c.members - r.m) * f) / 12;
+    return sum + ((r.takeGet - r.takePay) - (r.waitGet - r.waitPay)) * growth(rate, years);
+  }, 0);
+  let [lo, hi] = [0, 11];
+  for (let k = 0; k < 200; k++) {
+    const mid = (lo + hi) / 2;
+    if (lead(mid) >= 0) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
 const chit = (entries = {}) => ({ value: 200000, members: 10, startDate: '2025-01-05', entries });
 
 test('month 2: bid 1.6L -> 40K discount, 5K dividend to each of 8 non-takers', () => {
@@ -88,9 +108,31 @@ test('waiting earns roughly 30% a year on your own money (1.8L in, 2L out)', () 
   assert.ok(r > 0.25 && r < 0.35, `waitReturn=${r}`);
 });
 
-test('taking at 1.8L in auction 2 needs about 35% a year to tie with waiting', () => {
-  // wait profit 20K, take pays 2L in total: the 1.8L must grow to 2.2L in 8 months
-  near(breakEvenRate(chit(), 2, 180000), 1.2222 ** 1.5 - 1, 0.002);
+test('taking at 1.8L in auction 2: break-even matches the equal-footing referee, and is above the old 35.1%', () => {
+  // Waiting also earns interest on the 2,500 a month it saves, so taking has to earn a bit more than the old
+  // "1.8L must grow to 2.2L in 8 months" answer (1.2222^1.5 - 1 = 35.1%).
+  const rate = breakEvenRate(chit(), 2, 180000);
+  near(rate, refereeBreakEven(chit(), 2, 180000), 1e-9);
+  assert.ok(rate > 1.2222 ** 1.5 - 1, `rate=${rate}`);
+});
+
+test('break-even equals the referee for several chits (compound and simple)', () => {
+  const mk = (value, members, frequency) => ({ value, members, frequency, startDate: '2026-01-05', entries: {} });
+  const cases = [
+    [mk(500000, 10, 1), 3, 380000], [mk(500000, 10, 1), 3, 470000], [mk(1000000, 20, 1), 5, 920000],
+    [mk(1000000, 20, 1), 5, 970000], [mk(600000, 12, 4), 4, 540000], [chit(), 2, 180000],
+  ];
+  for (const [c, t, bid] of cases) {
+    for (const mode of ['compound', 'simple']) near(breakEvenRate(c, t, bid, { mode }), refereeBreakEven(c, t, bid, mode), 1e-9);
+  }
+  // the case that showed the flaw: 10L chit, 20 monthly, take at 5 for 9.2L. The old formula said 13.7%, the right answer is 14.3%.
+  near(breakEvenRate(mk(1000000, 20, 1), 5, 920000), 0.143, 0.0006);
+});
+
+test('break-even: 0 when taking wins at any return, Infinity when it never wins, null without a bid', () => {
+  assert.equal(breakEvenRate(chit(), 2, 200000), 0);
+  assert.equal(breakEvenRate(chit(), 2, 1000), Infinity);
+  assert.equal(breakEvenRate(chit(), 2, 0), null);
 });
 
 test('returns tested: 5, 8, 10, 12, 15, 18 - taking never beats waiting at 1.8L', () => {
@@ -136,11 +178,16 @@ test('overview: likely bids rise as fewer members share a constant dividend', ()
   assert.ok(rows.every((r) => r.needs > 0.3));
 });
 
-test('final profit: wait = pot - what you paid; take = invested bid - what you paid', () => {
+test('final profit: wait = pot - paid + interest on what you save; take = invested bid - paid', () => {
   const a = analyze(chit(), 2, 180000);
   const r = a.byRate.find((x) => x.rate === 8);
   assert.equal(a.months, 8);
-  assert.equal(r.waitProfit, 20000);                          // 2L pot - 1.8L paid
+  assert.equal(a.waitProfit, 20000);                          // before any interest: 2L pot - 1.8L paid
+  // the 2,500 saved in each of auctions 2..9 earns 8% until auction 10
+  let saved = 0;
+  for (let m = 2; m <= 9; m++) saved += 2500 * (1.08 ** ((10 - m) / 12) - 1);
+  near(r.waitInterest, saved, 0.01);
+  near(r.waitProfit, 20000 + saved, 0.01);
   near(r.takeProfit, 180000 * 1.08 ** (8 / 12) - 200000, 0.01); // 1.8L grown 8 months - 2L paid
   near(r.takeProfit - r.waitProfit, takeVsWait(chit(), 2, 180000, 0.08), 0.001);
 });
@@ -163,7 +210,7 @@ test('longer gaps make taking early easier to win', () => {
 
 const big = () => ({ value: 600000, members: 12, startDate: '2025-01-05', frequency: 4, entries: {} });
 
-test('6L chit, 5.2L bid at auction 2, every 4 months: money in and out, no reinvested dividends', () => {
+test('6L chit, 5.2L bid at auction 2, every 4 months: money in and out', () => {
   const a = analyze(big(), 2, 520000);
   assert.equal(a.waitPaid, 520000);          // 50K + 42K x 10 + 50K
   assert.equal(a.takePaid, 600000);          // 50K x 12
@@ -172,7 +219,7 @@ test('6L chit, 5.2L bid at auction 2, every 4 months: money in and out, no reinv
   near(r.bidFv, 672072, 1);                  // 5.2L for 40 months at 8%
   near(r.takeProfit, 72072, 1);              // 6,72,072 back - 6,00,000 paid
   assert.equal(r.take, false);               // 72,072 < 80,000
-  near(a.breakEvenRate, (680000 / 520000) ** (1 / (40 / 12)) - 1, 1e-9);
+  near(a.breakEvenRate, refereeBreakEven(big(), 2, 520000), 1e-9);
 });
 
 test('taking at auction 3: the auction-2 payment is already reduced by its dividend', () => {
@@ -188,7 +235,9 @@ test('tax: charged on the interest of the invested bid, at the slab rate', () =>
   near(taxed.interest, 152072, 1);
   near(taxed.taxDue, 0.3 * 152072, 1);       // 45,622
   near(taxed.takeProfit, none.takeProfit - taxed.taxDue, 0.01);
-  assert.equal(taxed.waitProfit, none.waitProfit);   // waiting invests nothing, so no tax there
+  near(taxed.waitInterest, none.waitInterest, 1e-6);   // what waiting saves earns the same interest ...
+  near(taxed.waitTaxDue, 0.3 * none.waitInterest, 1e-6); // ... and is taxed at the same rate
+  near(taxed.waitProfit, none.waitProfit - taxed.waitTaxDue, 0.01);
   assert.equal(analyze(big(), 2, 520000).tax, 0);
 });
 
@@ -203,9 +252,12 @@ test('simple interest: 5.1L at 10% for 40 months = 51,000 x 3.33 = 1,70,000', ()
   near(r.interest, 170000, 0.01);
   near(r.bidFv, 680000, 0.01);
   near(r.takeProfit, 80000, 0.01);            // 6,80,000 back - 6,00,000 paid
-  assert.equal(r.waitProfit, 90000);
-  assert.equal(r.take, false);                // 80,000 < 90,000
-  near(si.breakEvenRate, 180000 / (510000 * (40 / 12)), 1e-9);   // about 10.6%
+  // waiting saves 9,000 in each of auctions 2..11, which has (12 - m) x 4 months left: 10% x 9,000 x (4/12) x (10 + 9 + ... + 1)
+  near(r.waitInterest, 0.1 * 9000 * (4 / 12) * 55, 0.01);       // 16,500
+  near(r.waitProfit, 90000 + 16500, 0.01);
+  assert.equal(r.take, false);                // 80,000 < 1,06,500
+  // simple interest is a straight line in the rate: (6L + 90,000 - 5.1L) / (5.1L x 40/12 - 9,000 x 55/3) = 1,80,000 / 15,35,000
+  near(si.breakEvenRate, 180000 / (510000 * (40 / 12) - (9000 * 55) / 3), 1e-9);   // about 11.7% (the old formula said 10.6%)
   assert.equal(si.mode, 'simple');
 });
 
@@ -214,7 +266,7 @@ test('compound is the default and earns more than simple for the same years', ()
   const r = ci.byRate.find((x) => x.rate === 10);
   assert.equal(ci.mode, 'compound');
   near(r.bidFv, 700722, 1);
-  assert.ok(ci.breakEvenRate < analyze(big(), 2, 510000, { mode: 'simple' }).breakEvenRate);   // ~9.5% vs ~10.6%
+  assert.ok(ci.breakEvenRate < analyze(big(), 2, 510000, { mode: 'simple' }).breakEvenRate);   // compound needs less than simple (~10.4% vs 11.7%)
 });
 
 test('tax on 5.2L at 10% for 3 years (auction 3): compound 51,636, simple 46,800 at 30%', () => {
@@ -438,11 +490,11 @@ test('inflation: profits are discounted by when each amount is paid or received'
   const todays = (key) => sched.reduce((sum, r) => sum + r[key] / 1.06 ** (r.m / 12), 0);   // paid at auction m = m months from now
   const a = analyze(c, 3, 380000, { inflation: 0.06 });
   const r8 = a.byRate.find((x) => x.rate === 8);
-  near(r8.waitProfit, 500000 / 1.06 ** (10 / 12) - todays('waitPay'), 1e-6);
+  near(r8.waitProfit, (500000 + r8.waitInterest - r8.waitTaxDue) / 1.06 ** (10 / 12) - todays('waitPay'), 1e-6);
   near(r8.takeProfit, r8.bidFv / 1.06 ** (10 / 12) - todays('takePay'), 1e-6);
   // plain profit minus what inflation takes off = the inflation-adjusted profit
   near(r8.takeProfit, r8.bidFv - r8.taxDue - a.takePaid - r8.takeInflation, 1e-6);
-  near(r8.waitProfit, 500000 - a.waitPaid - r8.waitInflation, 1e-6);
+  near(r8.waitProfit, 500000 + r8.waitInterest - r8.waitTaxDue - a.waitPaid - r8.waitInflation, 1e-6);
   assert.equal(a.inflation, 0.06);
 });
 

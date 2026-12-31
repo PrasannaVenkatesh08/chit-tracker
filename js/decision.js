@@ -2,7 +2,7 @@
 //
 // Two paths for the same chit:
 //   WAIT : be the last member. At auctions 2..N-1 you pay the installment MINUS the dividend (just a smaller
-//          payment, nothing is received or reinvested), the full installment at auctions 1 and N, and you
+//          payment, nothing is received in hand), the full installment at auctions 1 and N, and you
 //          collect the full chit value at auction N.
 //   TAKE : win auction t at a given bid. You pay the same as the waiter before t (so the dividends of the
 //          earlier auctions are already taken off), the full installment from t on, and you receive the bid
@@ -13,10 +13,14 @@
 // dividend of the bid being tested (or your own estimate, which replaces the average). With nothing recorded yet,
 // that average is simply the tested bid's dividend.
 //
-// Final profit (what the screen compares) = money you get back - money you paid in, in total:
-//   WAIT : chit value - everything you paid (after dividends).
+// Final profit (what the screen compares) = money you get back - money you paid in, in total, where the SAME
+// return r works for both paths (otherwise the comparison is unfair):
 //   TAKE : the bid invested at r from auction t until the last auction, minus tax on that interest (optional),
 //          minus everything you paid (the full installments from auction t on come out of your pocket).
+//   WAIT : chit value - everything you paid (after dividends), PLUS the interest on the money you save. From
+//          auction t on the waiter pays less than the taker (by that auction's dividend); that cash stays in
+//          your pocket and earns r too, until the last auction (taxed the same way, optional).
+// Without that last part waiting would earn nothing on its savings and taking would look better than it is.
 // Interest on the invested bid comes in two flavours (opts.mode):
 //   'simple'   : bid x rate x years        (the same interest every year)
 //   'compound' : bid x ((1 + rate)^years - 1)   (interest earns interest; the default)
@@ -106,15 +110,20 @@ function outcome(chit, rows, t, bid, annual, { tax = 0, mode = 'compound', infla
   const bidFv = grow(bid, annual, yearsLeft(chit, t), mode);
   const interest = bidFv - bid;
   const taxDue = Math.max(0, interest) * tax;
+  // What waiting leaves in your pocket compared with taking at t, auction by auction, and the interest it earns until the end.
+  const waitInterest = rows.filter((r) => r.m >= t)
+    .reduce((s, r) => s + (r.takePay - r.waitPay) * (grow(1, annual, yearsLeft(chit, r.m), mode) - 1), 0);
+  const waitTaxDue = Math.max(0, waitInterest) * tax;
+  const waitEnd = chit.value + waitInterest - waitTaxDue;
   const takePaid = total(rows, 'takePay');
   const waitPaid = total(rows, 'waitPay');
   const end = priceFactor(chit, inflation, chit.members);
   const takeProfit = (bidFv - taxDue) / end - todaysMoney(chit, inflation, rows, 'takePay');
-  const waitProfit = chit.value / end - todaysMoney(chit, inflation, rows, 'waitPay');
+  const waitProfit = waitEnd / end - todaysMoney(chit, inflation, rows, 'waitPay');
   return {
-    bidFv, interest, taxDue, takeProfit, waitProfit,
+    bidFv, interest, taxDue, waitInterest, waitTaxDue, takeProfit, waitProfit,
     takeInflation: bidFv - taxDue - takePaid - takeProfit,
-    waitInflation: chit.value - waitPaid - waitProfit,
+    waitInflation: waitEnd - waitPaid - waitProfit,
   };
 }
 
@@ -124,19 +133,27 @@ export function takeVsWait(chit, t, bid, annual, opts = {}) {
   return o.takeProfit - o.waitProfit;
 }
 
-/** Yearly return your invested bid must earn (after tax) for taking to tie with waiting. 0 = taking wins at any return. */
+/**
+ * Yearly return (before tax) at which taking ties with waiting, found by bisection on the very same arithmetic the
+ * cards use (so the two can never disagree). 0 = taking wins at any return, Infinity = taking never wins, null = no bid.
+ */
 export function breakEvenRate(chit, t, bid, opts = {}) {
   if (!(bid > 0)) return null;
   const { rows } = schedule(chit, t, bid, opts);
-  const tax = opts.tax ?? 0;
-  const infl = opts.inflation ?? 0;
-  const end = priceFactor(chit, infl, chit.members);
-  const gap = todaysMoney(chit, infl, rows, 'waitPay') - todaysMoney(chit, infl, rows, 'takePay');
-  const needed = (chit.value - gap * end) / bid;                                         // growth factor before tax
-  const growth = (needed - tax) / (1 - tax);                                              // after tax is taken off the interest
-  if (growth <= 1) return 0;
-  const years = yearsLeft(chit, t);
-  return opts.mode === 'simple' ? (growth - 1) / years : growth ** (1 / years) - 1;
+  const lead = (rate) => {
+    const o = outcome(chit, rows, t, bid, rate, opts);
+    return o.takeProfit - o.waitProfit;
+  };
+  const TOP = 11;                                                                          // 1100% a year: beyond that, say never
+  if (lead(0) >= 0) return 0;
+  if (lead(TOP) < 0) return Infinity;
+  let [lo, hi] = [0, TOP];
+  for (let k = 0; k < 80; k++) {
+    const mid = (lo + hi) / 2;
+    if (lead(mid) >= 0) hi = mid;
+    else lo = mid;
+  }
+  return hi;
 }
 
 /** Lowest bid at auction t for which taking beats waiting at investment rate `annual`; null = never. */

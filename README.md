@@ -83,8 +83,9 @@ Tap an auction card. Fields: **Date**, **Bid value**, **Winner** (Someone else /
 
 - **Dividend** = installment - paid amount when you typed one (50,000 installment, bid says 25,000, you paid a rounded
   26,000: dividend 24,000), otherwise it comes from the bid.
-- **Date** is empty unless you set one. Fill it when an auction is moved; it is saved and used everywhere. The later
-  auctions follow the shift unless you untick **Move later auctions**. Empty it to go back to the schedule.
+- **Date** shows the auction's current date (the calendar opens on it). Change it when an auction is moved; it is saved
+  and used everywhere. The later auctions follow the shift unless you untick **Move later auctions**. Empty it, or pick
+  the scheduled date again, to go back to the schedule.
 - **Winner** starts as Someone else and is saved once a bid is entered (or you pick Me).
 
 ### Tax on the invested bid

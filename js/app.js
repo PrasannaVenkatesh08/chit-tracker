@@ -88,7 +88,7 @@ async function editMonth(chit, n) {
   ];
   const res = await openForm({
     title: `Auction ${n} · ${fmtDate(row.due)}`, fields, focusFirst: false,
-    values: { ...e, winner: e.winner ?? 'other', moveLater: true },
+    values: { ...e, auctionDate: row.due, winner: e.winner ?? 'other', moveLater: true },   // the date field shows the current date, so the calendar opens on it
     extra: [{ label: 'Clear', run: () => { delete chit.entries[n]; persist(); } }],
   });
   if (!res) return;

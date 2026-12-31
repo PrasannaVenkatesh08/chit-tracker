@@ -286,15 +286,20 @@ export const GUIDE_RATES = { fast: 0.12, slow: 0.08 };
  * The bid range at a glance: the likely winning bid (expectedBid), the lowest bid worth taking (breakEvenBid, null = never),
  * and a verdict: 'worth' (even the low end of the likely bid clears the lowest worth taking at 8%), 'not' (even the high end
  * misses it at 12%), otherwise 'close'. verdict is null when there is nothing to compare.
+ * scenarios: best to worst for someone taking the chit (a higher winning bid = more cash in hand), each with its own call
+ * ('worth' / 'close' / 'not'); empty when the bid is recorded (it is exact) or unknown.
  */
 export function bidGuide(chit, t, opts = {}) {
   const expected = expectedBid(chit, t, opts);
   const minFast = breakEvenBid(chit, t, GUIDE_RATES.fast, opts);
   const minSlow = breakEvenBid(chit, t, GUIDE_RATES.slow, opts);
   const need = (m) => m ?? Infinity;
+  const call = (bid) => (bid >= need(minSlow) ? 'worth' : bid < need(minFast) ? 'not' : 'close');
   let verdict = null;
-  if (expected) verdict = expected.low >= need(minSlow) ? 'worth' : expected.high < need(minFast) ? 'not' : 'close';
-  return { expected, minFast, minSlow, verdict };
+  if (expected) verdict = call(expected.low) === 'worth' ? 'worth' : call(expected.high) === 'not' ? 'not' : 'close';
+  const scenarios = !expected || expected.recorded ? []
+    : [['best', expected.high], ['likely', expected.bid], ['worst', expected.low]].map(([name, bid]) => ({ name, bid, call: call(bid) }));
+  return { expected, minFast, minSlow, verdict, scenarios };
 }
 
 /** Everything the card shows for one auction and bid. opts: { futureDividend, trend, tax, inflation, mode: 'simple' | 'compound' } */

@@ -174,6 +174,10 @@ const VERDICTS = {
   close: ['', 'A close call: the likely winning bid overlaps the lowest bid worth taking. Type the real bid below once you know it.'],
 };
 
+const CASES = { best: 'Best case', likely: 'Most likely', worst: 'Worst case' };
+const CALL_TEXT = { worth: 'worth taking', close: 'close call', not: 'not worth it' };
+const CALL_TONE = { worth: 'good', close: '', not: 'bad' };
+
 /** The bid range for one auction, shown under the bid box before anything is typed. */
 function bidGuideBox(chit, t, opts) {
   const g = bidGuide(chit, t, opts);
@@ -183,12 +187,13 @@ function bidGuideBox(chit, t, opts) {
     : g.minFast === g.minSlow ? min(g.minFast) : `${min(g.minFast)} at ${fast}%, ${min(g.minSlow)} at ${slow}%`;
   const e = g.expected;
   const source = !e ? '' : e.recorded ? 'This auction already has a recorded bid.'
-    : `Worked out from the ${e.method === 'trend' ? 'bid trend' : 'average'} of ${e.sampleSize} recorded auction${e.sampleSize === 1 ? '' : 's'}; best guess ${money(e.bid)}, give or take ${Math.round(DIVIDEND_SPREAD * 100)}% of the discount.`;
+    : `Worked out from the ${e.method === 'trend' ? 'bid trend' : 'average'} of ${e.sampleSize} recorded auction${e.sampleSize === 1 ? '' : 's'}. Best to worst is for taking the chit: the discount may be ${Math.round(DIVIDEND_SPREAD * 100)}% smaller (best, more cash) or bigger (worst).`;
   const [tone, verdict] = VERDICTS[g.verdict] ?? [];
   return h('div', { class: 'box bid-guide' },
     h('h4', {}, `Bid guide · Auction ${t}`),
-    e ? line(e.recorded ? 'Winning bid (recorded)' : 'Likely winning bid', e.recorded ? money(e.bid) : `${money(e.low)} to ${money(e.high)}`)
-      : h('p', { class: 'hint' }, 'Record the bids of a few auctions (3 or more gives a trend) to see the likely winning bid.'),
+    e?.recorded && line('Winning bid (recorded)', money(e.bid)),
+    ...g.scenarios.map((s) => line(`${CASES[s.name]} · bid ${money(s.bid)}`, CALL_TEXT[s.call], CALL_TONE[s.call])),
+    !e && h('p', { class: 'hint' }, 'Record the bids of a few auctions (3 or more gives a trend) to see the likely winning bid.'),
     line('Lowest bid worth taking', worth),
     h('p', { class: 'hint' }, `Worth taking = taking beats waiting, if the bid you receive can earn ${slow}% to ${fast}% a year. ${source}`),
     verdict && h('p', { class: `guide-verdict ${tone}`, role: 'status' }, verdict),

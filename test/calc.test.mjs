@@ -863,4 +863,9 @@ test('bidGuide: verdict compares the likely bid range with the lowest bid worth 
   assert.equal(bidGuide(guideChit({ 5: 199000 }), 5).verdict, 'worth');   // hardly any discount: obviously worth taking
   assert.equal(bidGuide(guideChit({ 5: 90000 }), 5).verdict, 'not');      // a huge discount: not worth it
   assert.equal(bidGuide(guideChit({}), 5).verdict, null);                 // nothing to compare
+  assert.deepEqual(g.scenarios.map((x) => x.name), ['best', 'likely', 'worst']);                 // best (highest bid) to worst
+  assert.ok(g.scenarios[0].bid > g.scenarios[1].bid && g.scenarios[1].bid > g.scenarios[2].bid);
+  assert.deepEqual(bidGuide(guideChit({ 5: 199000 }), 5).scenarios, []);                         // a recorded bid is exact: no cases
+  const mixed = bidGuide(guideChit({ 2: 180000, 3: 182000 }), 4);                                // lowest bid worth taking sits inside the range
+  assert.ok(mixed.scenarios.every((x) => ['worth', 'close', 'not'].includes(x.call)));
 });

@@ -1,9 +1,11 @@
-import { h, money, pct, fmtDate, toast, openForm, confirmDialog } from './dom.js';
+import { h, money, pct, fmtDate, toast, openForm, confirmDialog, stat } from './dom.js';
 import { summarize, portfolio, rows, entryOf, installmentOf, todayISO, frequencyOf, frequencyText, dueDate, scheduledDate, paidDividend } from './calc.js';
 import { load, save, newId } from './store.js';
 import { decisionCard } from './decision-view.js';
 import { settingsView } from './settings-view.js';
 import { monthsView, scrollToThisMonth } from './months-view.js';
+import { reportView } from './report-view.js';
+import { DEFAULT_PAYEE, payeeIdOf, payeeList, payeeName } from './payees.js';
 import { paymentRow } from './payment-row.js';
 import { APP_VERSION } from './version.js';
 import { hardRefresh, watchForUpdates } from './update.js';
@@ -18,8 +20,9 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const FREQUENCIES = [1, 2, 3, 4, 5, 6, 12];
 
 /** Form fields for a chit. The frequency list also keeps an unusual value an older chit may already have. */
-const chitFields = (current) => [
+const chitFields = (current, people) => [
   { key: 'name', label: 'Chit name', required: true },
+  { key: 'payee', label: 'Payee', type: 'select', options: people.map((p) => ({ value: p.id, label: p.name })) },
   { key: 'agent', label: 'Agent / foreman' },
   { key: 'value', label: 'Chit value (₹)', type: 'number', required: true, min: 1 },
   { key: 'members', label: 'Members (= number of auctions)', type: 'number', required: true, min: 3, step: 1 },
@@ -51,9 +54,9 @@ async function deleteChit(chit) {
 
 async function addOrEditChit(chit) {
   const isNew = !chit;
-  const values = { ...(chit ?? { startDate: todayISO() }), frequency: chit ? frequencyOf(chit) : 1 };
+  const values = { ...(chit ?? { startDate: todayISO() }), frequency: chit ? frequencyOf(chit) : 1, payee: chit ? payeeIdOf(chit) : DEFAULT_PAYEE };
   const res = await openForm({
-    title: isNew ? 'New chit' : 'Edit chit', fields: chitFields(values.frequency), values,
+    title: isNew ? 'New chit' : 'Edit chit', fields: chitFields(values.frequency, payeeList(db)), values,
     extra: isNew ? [] : [{ label: 'Delete', danger: true, run: () => deleteChit(chit) }],
   });
   if (!res) return;
@@ -118,9 +121,6 @@ function togglePaid(chit, n) {
 }
 
 // ---------- views ----------
-const stat = (label, value, tone = '') =>
-  h('div', { class: `stat ${tone}` }, h('span', { class: 'label' }, label), h('strong', {}, value));
-
 const netTone = (n) => (n > 0 ? 'good' : n < 0 ? 'bad' : '');
 
 function dashboardView() {
@@ -170,7 +170,7 @@ function chitCard(chit) {
         h('strong', {}, chit.name),
         h('span', { class: `pill ${taken ? 'good' : ''}` }, taken ? `Taken in auction ${s.takenMonth}` : 'Not taken')),
       h('progress', { max: chit.members, value: s.paidCount }),
-      h('small', { class: 'card-meta' }, `${s.paidCount}/${chit.members} paid · ${money(installmentOf(chit))} per auction (${frequencyText(frequencyOf(chit))}) · value ${money(chit.value)}`)),
+      h('small', { class: 'card-meta' }, `${payeeName(db, payeeIdOf(chit))} · ${s.paidCount}/${chit.members} paid · ${money(installmentOf(chit))} per auction (${frequencyText(frequencyOf(chit))}) · value ${money(chit.value)}`)),
     h('button', { class: 'icon-btn', 'aria-label': `Delete ${chit.name}`, title: 'Delete chit', onclick: () => deleteChit(chit) }, ''));
 }
 
@@ -192,7 +192,7 @@ function chitView(chit) {
         h('button', { class: 'btn ghost small', onclick: () => addOrEditChit(chit) }, 'Edit'),
         h('button', { class: 'btn ghost danger small', onclick: () => deleteChit(chit) }, 'Delete'))),
     h('h1', {}, chit.name),
-    h('p', { class: 'sub' }, [chit.agent, `${chit.members} members`, cap(frequencyText(frequencyOf(chit))), `${money(installmentOf(chit))} per auction`].filter(Boolean).join(' · ')),
+    h('p', { class: 'sub' }, [`Payee: ${payeeName(db, payeeIdOf(chit))}`, chit.agent, `${chit.members} members`, cap(frequencyText(frequencyOf(chit))), `${money(installmentOf(chit))} per auction`].filter(Boolean).join(' · ')),
     h('div', { class: 'stats three' },
       stat('Paid', money(s.totalPaid)),
       stat('Received', money(s.totalPrize)),
@@ -224,8 +224,9 @@ const navLink = (href, label, current, ...extra) =>
 
 function sideNav(route, activeId) {
   return h('nav', { id: 'sidenav', class: 'sidenav', 'aria-label': 'Main' },
-    navLink('#/', 'Home', !['chit', 'settings', 'months'].includes(route), h('i', { class: 'ico ico-home' })),
+    navLink('#/', 'Home', !['chit', 'settings', 'months', 'report'].includes(route), h('i', { class: 'ico ico-home' })),
     navLink('#/months', 'Month by month', route === 'months', h('i', { class: 'ico ico-cal' })),
+    navLink('#/report', 'Paid & received', route === 'report', h('i', { class: 'ico ico-chart' })),
     h('h2', {}, 'My chits'),
     db.chits.length === 0 && h('p', { class: 'hint nav-empty' }, 'No chits yet.'),
     db.chits.map((c) => navLink(`#/chit/${c.id}`, c.name, route === 'chit' && c.id === activeId,
@@ -241,7 +242,8 @@ function render({ fresh = false } = {}) {
   const chit = db.chits.find((c) => c.id === id);
   let view;
   if (route !== 'chit') chitTab = 'auctions';
-  if (route === 'settings') view = settingsView(db, (doc) => { db = doc; render(); });
+  if (route === 'settings') view = settingsView(db, (doc) => { db = doc; render(); }, persist);
+  else if (route === 'report') view = reportView(db, render);
   else if (route === 'months') view = monthsView(db.chits, { edit: editMonth, togglePaid });
   else if (route === 'chit' && chit) view = chitView(chit);
   else view = dashboardView();

@@ -1,4 +1,4 @@
-import { h, money, pct, fmtDate } from './dom.js';
+import { h, money, pct, fmtDate, line, table } from './dom.js';
 import { analyze, compareAuctions, RATES } from './decision.js';
 import { summarize, bidOf, dueDate } from './calc.js';
 import { getTaxSlab, setTaxSlab, getTaxExtra, setTaxExtra, getInflation, setInflation } from './store.js';
@@ -8,17 +8,6 @@ export const TAX_SLABS = [5, 10, 15, 20, 30];
 const percentText = (fraction) => `${Number((fraction * 100).toFixed(2))}%`;
 
 const dash = (n) => (n ? money(n) : '-');
-
-function table(headers, body, footer, dense = false) {
-  return h('div', { class: 'tbl-wrap' },
-    h('table', { class: dense ? 'dense' : null },
-      h('thead', {}, h('tr', {}, headers.map((x) => h('th', {}, x)))),
-      h('tbody', {}, body.map((cells) => h('tr', {}, cells.map((c) => (c instanceof Node ? c : h('td', {}, c)))))),
-      footer && h('tfoot', {}, h('tr', { class: 'total' }, footer.map((x) => h('td', {}, x))))));
-}
-
-const line = (label, value, tone = '') =>
-  h('div', { class: `kv ${tone}` }, h('span', {}, label), h('strong', {}, value));
 
 const monthsText = (n) => `${n} month${n === 1 ? '' : 's'} (${(n / 12).toFixed(2)} year)`;
 
@@ -119,7 +108,7 @@ function moreDetails(chit, t, bid, si, a) {
     table(['If you can earn', 'Bid for SI', 'Bid for CI'], bidRows),
     h('h3', {}, 'What you pay in each auction'),
     table(['', 'Wait: pay', 'Wait: get', `Take at ${t}: pay`, `Take at ${t}: get`], payRows,
-      ['Total', money(a.waitPaid), money(a.waitGot), money(a.takePaid), money(a.takeGot)], true),
+      ['Total', money(a.waitPaid), money(a.waitGot), money(a.takePaid), money(a.takeGot)], 'dense'),
     h('p', { class: 'hint' }, `A dividend is not received in hand: from auction 2 you just pay ${money(a.assumedDividend)} less than the full installment (up to auction ${N - 1}). After you take the chit you pay the full installment. * = the auction you take.`),
     h('h3', {}, 'Yearly numbers'),
     line('Waiting earns you', `${pct(a.waitReturn)} a year`, 'good'),

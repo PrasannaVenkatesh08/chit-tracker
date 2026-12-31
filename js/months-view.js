@@ -1,9 +1,6 @@
-import { h, money } from './dom.js';
+import { h, money, monthName } from './dom.js';
 import { monthPlan, todayISO } from './calc.js';
 import { paymentRow } from './payment-row.js';
-
-const monthName = (key) =>
-  new Date(`${key}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 const thisMonth = () => todayISO().slice(0, 7);
 

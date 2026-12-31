@@ -108,6 +108,27 @@ what waiting earns after inflation. Off or 0 gives the plain numbers.
 ("Up to" when a bid is not entered yet, because the dividend will lower it), and what you already paid.
 **Home > Update next auction** jumps straight to the next auction whose bid is missing.
 
+### Payee
+
+Every chit has a **Payee**: whose chit it is. The choices are Me (the default), Father, Wife, Mother, Sister and Brother.
+Pick it in the chit form. To use real names, open **Settings & sync > People (payees)**, type the new words and press
+**Save names** (empty = the original word, and two people can not share a name). The names are part of your data, so
+they travel with the Drive backup and the JSON export.
+
+### Paid & received
+
+**Paid & received** in the menu shows what you paid into your chits and what came back, for any period and for
+everyone or one payee.
+
+- **Right now**: this month and this year, so you can see what is needed.
+- **Pick a period**: this month, last month, next 3 months, this year, financial year (Apr to Mar), everything, or your own dates.
+- **Paid**: what you marked paid (the amount you really paid when you typed one). **Still to pay**: unpaid auctions in the
+  period (up to: an auction without a bid yet counts the full installment). **Received**: prize money of auctions you won.
+  **Total due** = paid + still to pay. **Received − paid** = what is left in your hand.
+- Tables by month, by chit and by person, and a few facts at the bottom (heaviest month, average per month, biggest chit).
+
+Everything is dated by the auction it belongs to, the same as the rest of the app.
+
 ### Should I take it?
 
 The card compares two paths using plain cash flows (example: 2L chit, bid 1.8L in auction 2,
@@ -126,5 +147,5 @@ Recorded bids always replace the constant-dividend assumption.
 ## Tests
 
 ```sh
-node --test test/calc.test.mjs
+node --test test/*.test.mjs
 ```

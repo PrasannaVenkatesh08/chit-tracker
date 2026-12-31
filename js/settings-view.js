@@ -1,12 +1,27 @@
 import { h, toast } from './dom.js';
+import { PAYEES, payeeList, cleanPayeeNames } from './payees.js';
 import { todayISO } from './calc.js';
 import { replaceAll, getClientId, getGoogleAccounts, getSelectedAccount, selectGoogleAccount, addGoogleAccount } from './store.js';
 import { backupToDrive, restoreFromDrive, looksLikeClientId } from './drive.js';
 
 const ADD_NEW = '__add_new__';
 
-/** Settings page: FD benchmark rate, Google Drive sync, JSON export/import. */
-export function settingsView(db, onReplace) {
+/** Settings page: names of the people, Google Drive sync, JSON export/import. onSave persists the (changed) db. */
+export function settingsView(db, onReplace, onSave) {
+  // The six payees keep their ids; only the words shown can change. Blank = the original word.
+  const peopleInputs = payeeList(db).map((p, i) => ({
+    id: p.id,
+    input: h('input', { type: 'text', value: p.name, maxlength: 24, autocomplete: 'off', placeholder: PAYEES[i].name }),
+    original: PAYEES[i].name,
+  }));
+  const saveNames = () => {
+    try {
+      db.payees = cleanPayeeNames(Object.fromEntries(peopleInputs.map((p) => [p.id, p.input.value])));
+      onSave();
+      toast('Names saved');
+    } catch (e) { toast(e.message); }
+  };
+
   // The Client ID itself is never shown: pick an account by name, or add a new one.
   const account = h('select', {});
   const fillAccounts = (selected) => account.replaceChildren(
@@ -76,6 +91,10 @@ export function settingsView(db, onReplace) {
     h('div', { class: 'toolbar' }, h('a', { href: '#/', class: 'back' }, '‹ Back')),
     h('h1', {}, 'Settings & sync'),
     h('p', { class: 'sub' }, `Local data last saved: ${db.updatedAt ? new Date(db.updatedAt).toLocaleString() : 'never'}`),
+    h('h2', {}, 'People (payees)'),
+    h('p', { class: 'hint' }, 'Rename the words you pick as a chit\'s payee. Leave one empty to go back to the original word.'),
+    peopleInputs.map((p) => h('label', { class: 'field' }, p.original, p.input)),
+    h('button', { class: 'btn primary', onclick: saveNames }, 'Save names'),
     h('h2', {}, 'Google Drive'),
     h('label', { class: 'field' }, 'Google Drive account', account),
     addBox,

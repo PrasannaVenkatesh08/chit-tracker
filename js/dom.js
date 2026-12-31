@@ -20,6 +20,27 @@ export function fmtDate(iso) {
   return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** 'December 2026' from '2026-12' (UTC so the month never slips by a day's time zone). */
+export const monthName = (key) =>
+  new Date(`${key}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** A label on the left, its value on the right. tone: 'good' | 'bad' | 'total'. */
+export const line = (label, value, tone = '') =>
+  h('div', { class: `kv ${tone}` }, h('span', {}, label), h('strong', {}, value));
+
+/** A small boxed number with its label above. */
+export const stat = (label, value, tone = '') =>
+  h('div', { class: `stat ${tone}` }, h('span', { class: 'label' }, label), h('strong', {}, value));
+
+/** Table from text cells. A cell can also be a ready-made <td>. footer = one total row. className: 'dense' | 'nums' (numbers right-aligned). */
+export function table(headers, body, footer, className = null) {
+  return h('div', { class: 'tbl-wrap' },
+    h('table', { class: className },
+      h('thead', {}, h('tr', {}, headers.map((x) => h('th', {}, x)))),
+      h('tbody', {}, body.map((cells) => h('tr', {}, cells.map((c) => (c instanceof Node ? c : h('td', {}, c)))))),
+      footer && h('tfoot', {}, h('tr', { class: 'total' }, footer.map((x) => h('td', {}, x))))));
+}
+
 export function toast(msg) {
   const t = h('div', { class: 'toast', role: 'status' }, msg);
   document.body.append(t);

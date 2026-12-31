@@ -1,10 +1,10 @@
 // Network-first for our own files (so updates arrive), cache fallback for offline use.
 // Bump VERSION only if you change the precache list.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = `chit-tracker-${VERSION}`;
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
-  'js/app.js', 'js/calc.js', 'js/config.js', 'js/decision.js', 'js/decision-view.js', 'js/dom.js', 'js/months-view.js', 'js/tax.js', 'js/payment-row.js',
+  'js/app.js', 'js/calc.js', 'js/config.js', 'js/decision.js', 'js/decision-view.js', 'js/dom.js', 'js/months-view.js', 'js/payees.js', 'js/report.js', 'js/report-view.js', 'js/tax.js', 'js/payment-row.js',
   'js/drive.js', 'js/settings-view.js', 'js/store.js', 'js/version.js', 'js/update.js',
   'icons/icon-192.png', 'icons/apple-touch-icon.png',
 ];

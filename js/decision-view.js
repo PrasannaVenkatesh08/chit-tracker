@@ -1,7 +1,7 @@
-import { h, money, pct, fmtDate, line, table } from './dom.js';
-import { analyze, compareAuctions, burden, bidTrend, RATES, DIVIDEND_SPREAD } from './decision.js';
+import { h, money, pct, fmtDate, monthName, line, table } from './dom.js';
+import { analyze, compareAuctions, burden, bidTrend, withOtherChits, burdenPeaks, RATES, DIVIDEND_SPREAD } from './decision.js';
 import { burdenChart } from './charts.js';
-import { summarize, bidOf, dueDate } from './calc.js';
+import { summarize, bidOf, dueDate, requiredByMonth } from './calc.js';
 import { getTaxSlab, setTaxSlab, getTaxExtra, setTaxExtra, getInflation, setInflation } from './store.js';
 import { effectiveTaxRate, taxBreakdown, LAKH } from './tax.js';
 
@@ -19,24 +19,43 @@ function rangeNote(a) {
   return `If the dividends of later auctions turn out ${Math.round(DIVIDEND_SPREAD * 100)}% lower or higher than assumed, this moves between ${pct(low)} and ${pct(high)}.`;
 }
 
-/** Step 1: the answer in two short lines. */
-function answer(a) {
+/** The answer: TAKE, WAIT or DEPENDS, in two short lines and one very short summary. */
+function verdictOf(a) {
   const winning = a.byRate.filter((r) => r.take).map((r) => r.rate);
   const [first, last] = [RATES[0], RATES.at(-1)];
-  let word = 'WAIT';
-  let first_line = `Waiting wins at every return from ${first}% to ${last}%.`;
-  let second_line = `Taking early only pays if your money grows more than ${pct(a.breakEvenRate)} a year.`;
   if (winning.length === RATES.length) {
-    word = 'TAKE';
-    first_line = `Taking now wins at every return from ${first}% to ${last}%.`;
-    second_line = 'Take the money, invest it, and you end up with more than if you wait.';
-  } else if (winning.length) {
-    word = 'DEPENDS';
-    first_line = `Taking now wins only if your money earns more than ${pct(a.breakEvenRate)} a year.`;
-    second_line = 'Below that, waiting is better.';
+    return {
+      word: 'TAKE', short: 'taking wins at every return',
+      lines: [`Taking now wins at every return from ${first}% to ${last}%.`, 'Take the money, invest it, and you end up with more than if you wait.'],
+    };
   }
-  return h('div', { class: `verdict ${winning.length ? 'yes' : 'no'}` },
-    h('strong', {}, word), h('span', {}, first_line), h('span', {}, second_line), h('small', {}, rangeNote(a)));
+  if (winning.length) {
+    return {
+      word: 'DEPENDS', short: `taking wins above ${pct(a.breakEvenRate)}`,
+      lines: [`Taking now wins only if your money earns more than ${pct(a.breakEvenRate)} a year.`, 'Below that, waiting is better.'],
+    };
+  }
+  return {
+    word: 'WAIT', short: `taking only pays above ${pct(a.breakEvenRate)}`,
+    lines: [`Waiting wins at every return from ${first}% to ${last}%.`, `Taking early only pays if your money grows more than ${pct(a.breakEvenRate)} a year.`],
+  };
+}
+
+function answer(a) {
+  const v = verdictOf(a);
+  return h('div', { class: `verdict ${v.word === 'WAIT' ? 'no' : 'yes'}` },
+    h('strong', {}, v.word), h('span', {}, v.lines[0]), h('span', {}, v.lines[1]), h('small', {}, rangeNote(a)));
+}
+
+// Which accordions are open. The page redraws on every keystroke, so this is kept here instead of in the DOM.
+const openSections = new Set();
+
+/** A collapsible section: a title, a one-line summary, and the body. It stays open or closed while the numbers update. */
+function accordion(id, title, note, ...body) {
+  const onToggle = (e) => { if (e.target.open) openSections.add(id); else openSections.delete(id); };
+  return h('details', { class: 'accordion', open: openSections.has(id), ontoggle: onToggle },
+    h('summary', {}, h('span', { class: 'acc-title' }, title), h('small', { class: 'acc-note' }, note)),
+    h('div', { class: 'acc-body' }, ...body));
 }
 
 /** Step 2: the two choices, before any interest. */
@@ -61,17 +80,23 @@ function twoChoices(chit, t, bid, a) {
         line('Profit', `interest − ${money(a.takePaid - bid)}`, 'total'))));
 }
 
-/** Step 2b: what taking does to the amount you pay in each auction. */
-function monthlyBurden(t, a) {
+/** Step 2b: what taking does to the amount you pay in each auction, and the total across all your chits. totals: withOtherChits(). */
+function monthlyBurden(t, a, totals, hasOtherChits) {
   const b = burden(a.rows, t);
+  const peaks = burdenPeaks(totals, t);
   const waitRange = b.waitMin === b.waitMax ? money(b.waitMin) : `${money(b.waitMin)} to ${money(b.waitMax)}`;
-  return h('div', {},
-    h('h3', {}, 'Your monthly burden if you take it'),
+  const busiest = (p) => `${money(p.amount)} in ${monthName(p.month)}`;
+  return accordion('burden', 'Monthly burden', `Take ${money(b.installment)} vs wait ${waitRange} a month`,
+    h('h4', {}, 'This chit'),
     line(`Take at auction ${t}`, `${money(b.installment)} every auction from ${t}`, 'bad'),
     line('If you wait', `${waitRange} (dividend taken off)`, 'good'),
     line('Extra each auction', `${money(b.extraAvg)} on average, up to ${money(b.extraMax)}`),
     line('Extra in total', money(b.extraTotal)),
-    burdenChart(a.rows, t));
+    h('h4', {}, 'All your chits together'),
+    line('Busiest month if you take', busiest(peaks.take), 'bad'),
+    line('Busiest month if you wait', busiest(peaks.wait), 'good'),
+    !hasOtherChits && h('p', { class: 'hint' }, 'You have no other chits yet, so these totals are just this chit.'),
+    burdenChart(totals, t));
 }
 
 /** Step 3: add interest at different returns and compare. One small card per return (no wide table). */
@@ -95,17 +120,16 @@ const inflationPart = (a, amount) => (a.inflation > 0 ? ` ${amount < 0 ? '+' : '
 
 const MODE_TITLE = { simple: 'Simple interest (SI)', compound: 'Compound interest (CI)' };
 
-/** One section per interest type: its own verdict and one card per return. */
+/** One accordion per interest type: its own verdict and one card per return. */
 function interestSection(chit, bid, a) {
   const years = (a.months / 12).toFixed(2);
   const how = a.mode === 'simple'
     ? `Interest = ${money(bid)} × rate × ${years} years: the same amount every year.`
     : 'Interest is added every year, so later years earn interest on interest.';
   const after = [a.tax > 0 && `${percentText(a.tax)} tax on interest`, a.inflation > 0 && `${percentText(a.inflation)} inflation`].filter(Boolean);
-  const taxNote = after.length ? ` (after ${after.join(' and ')})` : '';
-  return h('section', { class: 'interest' },
-    h('h3', {}, `${MODE_TITLE[a.mode]}${taxNote}`),
-    h('p', { class: 'hint' }, `Final profit if you invest the ${money(bid)} for ${a.months} months. ${how}`),
+  const v = verdictOf(a);
+  return accordion(a.mode, MODE_TITLE[a.mode], `${v.word} · ${v.short}`,
+    h('p', { class: 'hint' }, `${after.length ? `After ${after.join(' and ')}. ` : ''}Final profit if you invest the ${money(bid)} for ${a.months} months. ${how}`),
     answer(a),
     h('ul', { class: 'rates' }, a.byRate.map((r) => rateCard(chit, bid, a, r))));
 }
@@ -169,7 +193,7 @@ function bidTrendNote(chit, t, bid, a, opts) {
 const remembered = new Map(); // chit id -> { auction, bid, later }, so re-renders keep what you typed
 
 /** The "Should I take it?" tab. Recomputes live as you type. */
-export function decisionCard(chit) {
+export function decisionCard(chit, otherChits = []) {
   const s = summarize(chit);
   const N = chit.members;
 
@@ -223,6 +247,7 @@ export function decisionCard(chit) {
   const saved = remembered.get(chit.id);
   if (saved) { auction.value = saved.auction; later.value = saved.later; }
   const trendOn = h('input', { type: 'checkbox', checked: saved?.trend ?? true });
+  const othersByMonth = requiredByMonth(otherChits);
 
   const update = () => {
     const t = Number(auction.value);
@@ -235,7 +260,7 @@ export function decisionCard(chit) {
     const opts = { tax: taxFraction(), inflation: inflationFraction(), trend: trendOn.checked, ...(later.value.trim() === '' ? {} : { futureDividend: Number(later.value) }) };
     const si = analyze(chit, t, b, { ...opts, mode: 'simple' });
     const ci = analyze(chit, t, b, { ...opts, mode: 'compound' });
-    out.replaceChildren(twoChoices(chit, t, b, ci), monthlyBurden(t, ci), interestSection(chit, b, si), interestSection(chit, b, ci), profitHint(ci), moreDetails(chit, t, b, si, ci), bidTrendNote(chit, t, b, ci, opts));
+    out.replaceChildren(twoChoices(chit, t, b, ci), monthlyBurden(t, ci, withOtherChits(chit, ci.rows, othersByMonth), otherChits.length > 0), interestSection(chit, b, si), interestSection(chit, b, ci), profitHint(ci), moreDetails(chit, t, b, si, ci), bidTrendNote(chit, t, b, ci, opts));
   };
 
   auction.addEventListener('change', () => { bid.value = bidOf(chit, Number(auction.value)) ?? ''; update(); });

@@ -259,3 +259,14 @@ table.nums th + th, table.nums td + td { text-align: right; white-space: nowrap;
 .chart figcaption { margin: 4px 2px 0; }
 .tax-steps { margin: 4px 0 10px; padding: 8px 12px; background: var(--soft); border: 1px solid var(--line); border-radius: var(--radius); }
 .tax-steps .hint { margin: 6px 0; }
+
+/* accordions on the take-or-wait page: Monthly burden, Simple interest, Compound interest */
+.accordion { background: var(--soft); border: 1px solid var(--line); border-radius: 12px; margin: 12px 0; padding: 0 14px; }
+.accordion > summary { display: flex; flex-direction: column; gap: 2px; position: relative; padding: 12px 26px 12px 0; list-style: none; color: var(--fg); }
+.accordion > summary::-webkit-details-marker { display: none; }
+.accordion > summary::after { content: ""; position: absolute; right: 4px; top: 50%; width: 8px; height: 8px; margin-top: -6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
+.accordion[open] > summary::after { transform: rotate(-135deg); margin-top: -2px; }
+.acc-title { font-weight: 700; font-size: 1rem; }
+.acc-note { color: var(--muted); font-weight: 400; font-size: .85rem; }
+.acc-body { padding: 0 0 14px; }
+.acc-body h4 { margin: 14px 0 4px; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }

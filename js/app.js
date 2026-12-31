@@ -226,7 +226,7 @@ function chitView(chit) {
     chit.notes && h('p', { class: 'notes' }, chit.notes),
     tabs,
     chitTab === 'decide'
-      ? decisionCard(chit)
+      ? decisionCard(chit, db.chits.filter((c) => c.id !== chit.id))
       : [
         s.auctionMonth != null && h('button', { class: 'btn primary block', onclick: () => editMonth(chit, s.auctionMonth) },
           `Update auction ${s.auctionMonth} (${fmtDate(dueDate(chit, s.auctionMonth))})`),

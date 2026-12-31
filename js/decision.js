@@ -29,7 +29,7 @@
 // Time is counted in real months: the gap between auctions is `frequency` months (e.g. every 4 months).
 // Inflation (opts.inflation, 0.06 = 6% a year, optional): every amount is counted in today's rupees, i.e. divided by
 // (1 + inflation) ^ years until it is paid or received. Off (0) = the plain numbers above.
-import { bidOf, installmentOf, frequencyOf, paidDividend } from './calc.js';
+import { bidOf, installmentOf, frequencyOf, paidDividend, dueDate } from './calc.js';
 
 export const RATES = [5, 8, 10, 12, 15, 18];
 
@@ -121,6 +121,29 @@ export function burden(rows, t) {
     waitMin: Math.min(...from.map((r) => r.waitPay)), waitMax: Math.max(...from.map((r) => r.waitPay)),
     extraAvg: mean(extra), extraMax: Math.max(...extra), extraTotal: extra.reduce((s, x) => s + x, 0),
   };
+}
+
+/**
+ * Adds what your OTHER chits need in the same calendar month as each auction, so every row is a total across all chits.
+ * othersByMonth: calc.requiredByMonth(otherChits). Adds { month, others, waitTotal, takeTotal } to each schedule row.
+ */
+export function withOtherChits(chit, rows, othersByMonth) {
+  return rows.map((r) => {
+    const month = dueDate(chit, r.m).slice(0, 7);
+    const others = othersByMonth.get(month) ?? 0;
+    return { ...r, month, others, waitTotal: r.waitPay + others, takeTotal: r.takePay + others };
+  });
+}
+
+/**
+ * The busiest month across all chits for each path, from auction t on (earlier months are the same either way):
+ * { wait: { amount, month }, take: { amount, month } }. rows: withOtherChits().
+ */
+export function burdenPeaks(rows, t) {
+  const ahead = rows.filter((r) => r.m >= t);
+  const top = (key) => ahead.reduce((best, r) => (r[key] > best[key] ? r : best), ahead[0]);
+  const [wait, take] = [top('waitTotal'), top('takeTotal')];
+  return { wait: { amount: wait.waitTotal, month: wait.month }, take: { amount: take.takeTotal, month: take.month } };
 }
 
 const net = (r, path) => r[`${path}Get`] - r[`${path}Pay`];

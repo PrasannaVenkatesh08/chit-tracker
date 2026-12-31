@@ -93,13 +93,16 @@ export function monthChart(months) {
   });
 }
 
-/** What you pay in each auction: waiting versus taking the chit at auction t. rows: the `schedule()` rows. */
+/**
+ * What you pay in total, across all your chits, in the month of each auction of this chit: waiting versus taking this chit at
+ * auction t. rows: decision.withOtherChits(schedule rows, ...).
+ */
 export function burdenChart(rows, t) {
   return groupedBars({
-    groups: rows.map((r) => ({ label: `${r.m}${r.m === t ? '*' : ''}`, name: `Auction ${r.m}`, values: { wait: r.waitPay, take: r.takePay } })),
+    groups: rows.map((r) => ({ label: `${r.m}${r.m === t ? '*' : ''}`, name: `Auction ${r.m} · ${monthName(r.month)}`, values: { wait: r.waitTotal, take: r.takeTotal } })),
     series: [{ key: 'wait', label: 'If you wait', bar: 'bar-wait' }, { key: 'take', label: `If you take at ${t}`, bar: 'bar-take' }],
-    ariaLabel: `Bar chart of what you pay in each auction if you wait and if you take the chit at auction ${t}. The same numbers are in the table under More details.`,
-    caption: `Auction number along the bottom, * = the auction you take. Scroll sideways to see them all.`,
+    ariaLabel: `Bar chart of the total you pay across all your chits in the month of each auction, if you wait and if you take this chit at auction ${t}.`,
+    caption: 'Each bar is the total you pay that month across all your chits. Auction number of this chit along the bottom, * = the auction you take. Scroll sideways to see them all.',
     minGroup: 40,
   });
 }

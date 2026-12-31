@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compact, niceScale, monthChart, chitChart, burdenChart } from '../js/charts.js';
-import { schedule } from '../js/decision.js';
+import { schedule, withOtherChits } from '../js/decision.js';
 
 // A tiny stand-in for the browser's DOM, just enough to build a chart and look inside it.
 class Fake {
@@ -84,7 +84,7 @@ test('chitChart: one row per chit with its name and total, and the right bars', 
 
 test('burdenChart: two bars per auction (wait and take), the take auction is starred, tooltips carry the amounts', () => {
   const c = { value: 200000, members: 10, startDate: '2025-01-05', entries: {} };
-  const chart = burdenChart(schedule(c, 3, 170000).rows, 3);   // dividend (2L - 1.7L) / 7
+  const chart = burdenChart(withOtherChits(c, schedule(c, 3, 170000).rows, new Map()), 3);   // dividend (2L - 1.7L) / 7
   assert.equal(bars(chart, 'bar-wait').length, 10);
   assert.equal(bars(chart, 'bar-take').length, 10);
   const names = labels(chart);
@@ -92,17 +92,28 @@ test('burdenChart: two bars per auction (wait and take), the take auction is sta
   assert.ok(!names.includes('4*'));
   for (const n of ['1', '2', '10', '₹0']) assert.ok(names.includes(n), `${n} in ${names}`);
   const tips = chart.find((e) => e.tag === 'title').map((e) => e.text);
-  assert.ok(tips.includes('Auction 5 · If you take at 3: ₹20,000'));
-  assert.ok(tips.some((x) => x.startsWith('Auction 5 · If you wait: ₹15,')));          // 20,000 - 4,285.71 = 15,714
+  assert.ok(tips.includes('Auction 5 · May 2025 · If you take at 3: ₹20,000'));
+  assert.ok(tips.some((x) => x.startsWith('Auction 5 · May 2025 · If you wait: ₹15,')));          // 20,000 - 4,285.71 = 15,714
   const legendText = chart.find((e) => e.tag === 'li').map((e) => e.text);
   assert.deepEqual(legendText, ['If you wait', 'If you take at 3']);
 });
 
 test('burdenChart: before the take auction both paths pay the same amount, so each pair of bars is equal', () => {
   const c = { value: 200000, members: 10, startDate: '2025-01-05', entries: {} };
-  const chart = burdenChart(schedule(c, 4, 170000).rows, 4);
+  const chart = burdenChart(withOtherChits(c, schedule(c, 4, 170000).rows, new Map()), 4);
   const wait = bars(chart, 'bar-wait');
   const take = bars(chart, 'bar-take');
   for (let i = 0; i < 3; i++) assert.equal(wait[i].attrs.height, take[i].attrs.height);   // auctions 1..3
   assert.ok(Number(take[4].attrs.height) > Number(wait[4].attrs.height));                // later: taking costs more
+});
+
+test('burdenChart: other chits in the same month lift both bars (the total across all chits)', () => {
+  const c = { value: 200000, members: 10, startDate: '2025-01-05', entries: {} };
+  const others = new Map([['2025-05', 30000]]);                                 // auction 5 falls in May 2025
+  const rows = withOtherChits(c, schedule(c, 3, 170000).rows, others);
+  const chart = burdenChart(rows, 3);
+  const tips = chart.find((e) => e.tag === 'title').map((e) => e.text);
+  assert.ok(tips.includes('Auction 5 · May 2025 · If you take at 3: ₹50,000'));   // 20,000 this chit + 30,000 others
+  assert.ok(tips.some((x) => x.startsWith('Auction 5 · May 2025 · If you wait: ₹45,')));
+  assert.ok(tips.includes('Auction 4 · April 2025 · If you take at 3: ₹20,000'));   // other months untouched
 });

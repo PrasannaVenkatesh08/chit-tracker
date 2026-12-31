@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rows, summarize, takenMonth, dueDate, scheduledDate, paidDividend, monthPlan } from '../js/calc.js';
 import { looksLikeClientId } from '../js/drive.js';
-import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait, burden, breakEvenRange, DIVIDEND_SPREAD, discountTrend, bidTrend } from '../js/decision.js';
+import { analyze, schedule, breakEvenBid, breakEvenRate, compareAuctions, takeVsWait, burden, breakEvenRange, DIVIDEND_SPREAD, discountTrend, bidTrend, withOtherChits, burdenPeaks } from '../js/decision.js';
 
 // The worked example: 2L chit, 10 members, 20K installment.
 // The referee for break-even tests, written straight from the definition and sharing no code with the app's maths:
@@ -718,4 +718,41 @@ test('taxBreakdown: on 100 rupees of interest, 30% slab, 60 lakh income, 4% cess
   assert.equal(low.surcharge, 0);
   near(low.total, 31.2, 1e-9);       // 30 + 4% cess
   near(effectiveTaxRate({ slab: 30, income: 60 * LAKH }), b.total / 100, 1e-12);
+});
+
+// ---- the total across all chits, month by month ----
+const { requiredByMonth } = await import('../js/calc.js');
+
+test('requiredByMonth: chits that fall in the same calendar month add up; a paid row counts what was really paid', () => {
+  const a = { value: 200000, members: 10, startDate: '2025-01-05', entries: { 1: { paid: true, paidOverride: 19000 } } };
+  const b = { value: 100000, members: 10, startDate: '2025-02-20', entries: {} };
+  const m = requiredByMonth([a, b]);
+  assert.equal(m.get('2025-01'), 19000);                  // a, paid 19,000 (not the 20,000 due)
+  assert.equal(m.get('2025-02'), 20000 + 10000);          // a's auction 2 + b's auction 1
+  assert.equal(m.get('2025-11') ?? 0, 10000);             // only b is still running
+  assert.equal(requiredByMonth([]).size, 0);
+});
+
+test('withOtherChits / burdenPeaks: totals per auction month and the busiest month for each path', () => {
+  const c = { value: 200000, members: 10, startDate: '2025-01-05', entries: { 4: { auctionDate: '2025-05-20' } } };   // auction 4 moved to May
+  const rowsOf = schedule(c, 3, 170000).rows;
+  const others = new Map([['2025-09', 10000], ['2025-05', 1000]]);
+  const rows = withOtherChits(c, rowsOf, others);
+  assert.equal(rows[0].others, 0);
+  assert.equal(rows[3].month, '2025-05');                  // a moved auction uses its real month
+  assert.equal(rows[3].others, 1000);
+  assert.equal(rows[2].takeTotal, 20000);                  // auction 3 (March): nothing else due
+  const peaks = burdenPeaks(rows, 3);
+  assert.equal(peaks.take.amount, 30000);                  // 20,000 + 10,000 in September
+  assert.equal(peaks.take.month, '2025-09');
+  near(peaks.wait.amount, 20000 - 30000 / 7 + 10000, 1e-6);
+  assert.equal(peaks.wait.month, '2025-09');
+});
+
+test('burdenPeaks only looks from the take auction on: an earlier busy month is the same for both paths and does not count', () => {
+  const c = { value: 200000, members: 10, startDate: '2025-01-05', entries: {} };
+  const rows = withOtherChits(c, schedule(c, 5, 170000).rows, new Map([['2025-02', 50000]]));   // a very busy February, before auction 5
+  const peaks = burdenPeaks(rows, 5);
+  assert.equal(peaks.take.amount, 20000);
+  assert.equal(peaks.take.month, '2025-05');                                                    // first auction from t on
 });

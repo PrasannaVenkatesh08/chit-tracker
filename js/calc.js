@@ -168,6 +168,21 @@ export function portfolio(chits) {
 }
 
 /**
+ * What the given chits need in each calendar month ('YYYY-MM' -> rupees): what was really paid where it is paid, otherwise
+ * what is due (up to: the dividend of an auction without a bid is not known yet).
+ */
+export function requiredByMonth(chits) {
+  const byMonth = new Map();
+  for (const chit of chits) {
+    for (const row of rows(chit)) {
+      const key = row.due.slice(0, 7);
+      byMonth.set(key, (byMonth.get(key) ?? 0) + (row.paid ? row.paidAmount : row.expected));
+    }
+  }
+  return byMonth;
+}
+
+/**
  * Every chit's payments grouped by calendar month (key 'YYYY-MM'), starting at the earliest month that still has
  * something unpaid. toPay = what is still to pay that month (up to: an auction without a bid yet shows the full
  * installment, the dividend will lower it); pending = how many of those auctions still need a bid.

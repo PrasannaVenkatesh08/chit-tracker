@@ -310,3 +310,45 @@ test('month plan: a recorded bid lowers that month\'s amount and clears the pend
   assert.equal(feb.toPay, 10000 - 2250);
   assert.equal(feb.pending, 0);
 });
+
+// ---- Google account picker (Prasanna built in, Add new on the device) ----
+const memory = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (memory.has(k) ? memory.get(k) : null),
+  setItem: (k, v) => memory.set(k, String(v)),
+  removeItem: (k) => memory.delete(k),
+};
+const accounts = await import('../js/store.js');
+const { GOOGLE_CLIENTS } = await import('../js/config.js');
+
+test('Prasanna is built in and used until you choose another account', () => {
+  memory.clear();
+  assert.deepEqual(accounts.getGoogleAccounts().map((a) => a.name), ['Prasanna']);
+  assert.equal(accounts.getSelectedAccount().name, 'Prasanna');
+  assert.equal(accounts.getClientId(), GOOGLE_CLIENTS[0].id);
+});
+
+test('Add new saves an account, selects it, and choosing Prasanna switches back', () => {
+  memory.clear();
+  accounts.addGoogleAccount(' Home ', ' 111-abc.apps.googleusercontent.com ');
+  assert.deepEqual(accounts.getGoogleAccounts().map((a) => a.name), ['Prasanna', 'Home']);
+  assert.equal(accounts.getClientId(), '111-abc.apps.googleusercontent.com');      // trimmed + selected
+  accounts.selectGoogleAccount('Prasanna');
+  assert.equal(accounts.getClientId(), GOOGLE_CLIENTS[0].id);
+});
+
+test('Add new refuses empty or built-in names, and re-adding a name replaces its ID', () => {
+  memory.clear();
+  assert.throws(() => accounts.addGoogleAccount('  ', 'x'), /name/);
+  assert.throws(() => accounts.addGoogleAccount('prasanna', 'x'), /already/);
+  accounts.addGoogleAccount('Home', '1-a.apps.googleusercontent.com');
+  accounts.addGoogleAccount('home', '2-b.apps.googleusercontent.com');
+  assert.equal(accounts.getGoogleAccounts().length, 2);
+  assert.equal(accounts.getClientId(), '2-b.apps.googleusercontent.com');
+});
+
+test('a removed or unknown selection falls back to Prasanna', () => {
+  memory.clear();
+  accounts.selectGoogleAccount('Ghost');
+  assert.equal(accounts.getSelectedAccount().name, 'Prasanna');
+});

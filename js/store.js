@@ -1,7 +1,6 @@
 // Local persistence. Data lives in localStorage; Drive is only a backup/sync target.
-import { GOOGLE_CLIENT_ID } from './config.js';
+import { GOOGLE_CLIENTS } from './config.js';
 const DATA_KEY = 'chit-tracker.data.v2';
-const CLIENT_ID_KEY = 'chit-tracker.googleClientId';
 
 const fresh = () => ({ version: 2, updatedAt: 0, chits: [] });
 
@@ -31,9 +30,41 @@ export function replaceAll(doc) {
   return doc;
 }
 
-// What you typed on this device wins; otherwise the ID published in js/config.js.
-export const getClientId = () => localStorage.getItem(CLIENT_ID_KEY) || GOOGLE_CLIENT_ID;
-export const setClientId = (id) => localStorage.setItem(CLIENT_ID_KEY, id.trim());
+// Google accounts for Drive backup: the ones published in js/config.js (e.g. "Prasanna"), plus any added on this device.
+const ADDED_KEY = 'chit-tracker.googleAccounts';
+const SELECTED_KEY = 'chit-tracker.googleAccount';
+
+const addedAccounts = () => {
+  try {
+    const list = JSON.parse(localStorage.getItem(ADDED_KEY));
+    return Array.isArray(list) ? list.filter((a) => a?.name && a?.id) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const getGoogleAccounts = () => [...GOOGLE_CLIENTS, ...addedAccounts()];
+
+/** The account chosen in Settings (the first published one until you choose). */
+export function getSelectedAccount() {
+  const all = getGoogleAccounts();
+  const chosen = localStorage.getItem(SELECTED_KEY);
+  return all.find((a) => a.name === chosen) ?? all[0] ?? null;
+}
+
+export const getClientId = () => getSelectedAccount()?.id ?? '';
+export const selectGoogleAccount = (name) => localStorage.setItem(SELECTED_KEY, name);
+
+/** Save a new account on this device and select it. Adding an existing added name replaces its ID. */
+export function addGoogleAccount(name, id) {
+  const clean = { name: name.trim(), id: id.trim() };
+  if (!clean.name) throw new Error('Type a name for this account.');
+  if (GOOGLE_CLIENTS.some((a) => a.name.toLowerCase() === clean.name.toLowerCase())) throw new Error(`"${clean.name}" is already in the list.`);
+  const others = addedAccounts().filter((a) => a.name.toLowerCase() !== clean.name.toLowerCase());
+  localStorage.setItem(ADDED_KEY, JSON.stringify([...others, clean]));
+  selectGoogleAccount(clean.name);
+  return clean;
+}
 
 // Tax slab (percent) used by the "Should I take it?" screen. null = tax switched off.
 const TAX_KEY = 'chit-tracker.taxSlab';

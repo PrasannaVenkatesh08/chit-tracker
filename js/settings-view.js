@@ -1,14 +1,48 @@
 import { h, toast } from './dom.js';
 import { todayISO } from './calc.js';
-import { replaceAll, getClientId, setClientId } from './store.js';
-import { backupToDrive, restoreFromDrive } from './drive.js';
+import { replaceAll, getClientId, getGoogleAccounts, getSelectedAccount, selectGoogleAccount, addGoogleAccount } from './store.js';
+import { backupToDrive, restoreFromDrive, looksLikeClientId } from './drive.js';
+
+const ADD_NEW = '__add_new__';
 
 /** Settings page: FD benchmark rate, Google Drive sync, JSON export/import. */
 export function settingsView(db, onReplace) {
-  const clientId = h('input', { type: 'text', value: getClientId(), placeholder: 'xxxx.apps.googleusercontent.com', autocapitalize: 'off' });
+  // The Client ID itself is never shown: pick an account by name, or add a new one.
+  const account = h('select', {});
+  const fillAccounts = (selected) => account.replaceChildren(
+    ...getGoogleAccounts().map((a) => h('option', { value: a.name, selected: a.name === selected }, a.name)),
+    h('option', { value: ADD_NEW }, 'Add new…'));
+  fillAccounts(getSelectedAccount()?.name);
+
+  const newName = h('input', { type: 'text', placeholder: 'Name, e.g. Home', autocomplete: 'off' });
+  const newId = h('input', { type: 'text', placeholder: 'xxxx.apps.googleusercontent.com', autocapitalize: 'off', autocomplete: 'off' });
+  const addBox = h('div', { hidden: true },
+    h('label', { class: 'field' }, 'Name', newName),
+    h('label', { class: 'field' }, 'Google OAuth Client ID', newId),
+    h('button', { class: 'btn ghost', onclick: () => saveNewAccount() }, 'Save account'));
+
+  function saveNewAccount() {
+    try {
+      if (!looksLikeClientId(newId.value.trim())) throw new Error('That is not a Google Client ID. It looks like 1234567890-abc123.apps.googleusercontent.com');
+      const added = addGoogleAccount(newName.value, newId.value);
+      fillAccounts(added.name);
+      newName.value = '';
+      newId.value = '';
+      addBox.hidden = true;
+      toast(`Added ${added.name}`);
+    } catch (e) { toast(e.message); }
+  }
+
+  account.addEventListener('change', () => {
+    addBox.hidden = account.value !== ADD_NEW;
+    if (account.value !== ADD_NEW) selectGoogleAccount(account.value);
+  });
 
   const guarded = (label, fn) => async () => {
-    try { setClientId(clientId.value); await fn(); } catch (e) { toast(`${label} failed: ${e.message}`); }
+    try {
+      if (account.value === ADD_NEW) throw new Error('Save the new account first, or pick one from the list.');
+      await fn();
+    } catch (e) { toast(`${label} failed: ${e.message}`); }
   };
 
   const backup = guarded('Backup', async () => {
@@ -43,9 +77,10 @@ export function settingsView(db, onReplace) {
     h('h1', {}, 'Settings & sync'),
     h('p', { class: 'sub' }, `Local data last saved: ${db.updatedAt ? new Date(db.updatedAt).toLocaleString() : 'never'}`),
     h('h2', {}, 'Google Drive'),
-    h('label', { class: 'field' }, 'Google OAuth Client ID', clientId),
+    h('label', { class: 'field' }, 'Google Drive account', account),
+    addBox,
     h('p', { class: 'hint' }, `Error 401 invalid_client? In Google Cloud, add exactly this under Authorized JavaScript origins (client type must be Web application): ${location.origin}`),
-    h('p', { class: 'hint' }, 'Setup steps are in the README. Data is saved in a hidden app folder in your Drive. Tip: paste the ID into js/config.js once and every device picks it up by itself.'),
+    h('p', { class: 'hint' }, 'Setup steps are in the README. Data is saved in a hidden app folder in your Drive. Pick your name, or choose Add new to use another Google Cloud client.'),
     h('div', { class: 'row' },
       h('button', { class: 'btn primary', onclick: backup }, 'Back up to Drive'),
       h('button', { class: 'btn ghost', onclick: restore }, 'Restore from Drive')),

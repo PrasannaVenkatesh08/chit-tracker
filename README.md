@@ -41,8 +41,10 @@ GitHub Pages cannot host a private repo on a free account, so use Cloudflare (fr
 3. **OAuth consent screen**: External, add yourself as a *test user*.
 4. **Credentials > Create credentials > OAuth client ID > Web application**.
    Under *Authorised JavaScript origins* add `https://prasannavenkatesh08.github.io`.
-5. Copy the Client ID, then open the app, go to **Settings & sync**, paste it, and tap **Back up to Drive**.
-   Tip: instead of typing it on every device, paste it once into `js/config.js` (`GOOGLE_CLIENT_ID`), commit and push.
+5. Copy the Client ID. In the app go to **Settings & sync**, open **Google Drive account**, choose **Add new**, give it
+   a name, paste the ID, **Save account**, then tap **Back up to Drive**. The ID itself is never shown on screen.
+   Tip: to have an account on every device, add it to `GOOGLE_CLIENTS` in `js/config.js` (this is how **Prasanna**
+   is built in), commit and push.
    A Client ID is public by design; never commit a client *secret* (the web app does not need one).
 
 The app only asks for the `drive.appdata` scope. It can't see any of your other Drive files.

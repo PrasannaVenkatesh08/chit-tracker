@@ -1,6 +1,6 @@
 {
-  "name": "Chit Tracker",
-  "short_name": "Chits",
+  "name": "Finance",
+  "short_name": "Finance",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

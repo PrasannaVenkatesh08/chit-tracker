@@ -335,7 +335,7 @@ function render({ fresh = false } = {}) {
     updateReady && h('button', { class: 'update-banner', onclick: hardRefresh }, 'A newer version is ready. Tap here to update.'),
     h('header', { class: 'top' },
       h('button', { class: 'menu-btn', 'aria-label': 'Menu', 'aria-controls': 'sidenav', 'aria-expanded': 'false', onclick: () => setNav(!document.body.classList.contains('nav-open')) }, h('i', { class: 'ico ico-menu' })),
-      h('a', { href: '#/', class: 'brand' }, h('span', { class: 'logo' }, '₹'), 'Chit Tracker')),
+      h('a', { href: '#/', class: 'brand' }, h('span', { class: 'logo' }, '₹'), 'Finance')),
     h('div', { class: 'shell' },
       sideNav(route),
       h('div', { class: 'scrim', onclick: () => setNav(false) }),

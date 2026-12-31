@@ -26,7 +26,7 @@ export function save(db) {
 
 /** Replace local data with an imported doc, after a basic shape check. */
 export function replaceAll(doc) {
-  if (!doc || !Array.isArray(doc.chits)) throw new Error('That file is not a chit tracker backup.');
+  if (!doc || !Array.isArray(doc.chits)) throw new Error('That file is not a Finance backup.');
   localStorage.setItem(DATA_KEY, JSON.stringify(doc));
   return doc;
 }

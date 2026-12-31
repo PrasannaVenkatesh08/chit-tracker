@@ -1,6 +1,6 @@
-# Chit Tracker
+# Finance
 
-A tiny offline-first web app (PWA) to track chit funds on your iPhone. No build step, no dependencies.
+A tiny offline-first web app (PWA) to track your finances on your iPhone, starting with chit funds. No build step, no dependencies.
 
 - **Data**: stored on your phone (localStorage). Works offline.
 - **Sync**: one tap backs up to / restores from your own Google Drive (hidden app folder).

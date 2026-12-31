@@ -216,3 +216,5 @@ table.dense th, table.dense td { padding: 6px 5px; }
 .readout { font-size: 1rem; font-weight: 700; color: var(--fg); }
 .sheet h2:focus { outline: none; }
 .sheet:focus { outline: none; }
+.plan-month { scroll-margin-top: 76px; }  /* sticky header */
+.plan-head h2 .badge { margin-left: 8px; vertical-align: middle; }

@@ -3,7 +3,7 @@ import { summarize, portfolio, rows, entryOf, installmentOf, todayISO, frequency
 import { load, save, newId } from './store.js';
 import { decisionCard } from './decision-view.js';
 import { settingsView } from './settings-view.js';
-import { monthsView } from './months-view.js';
+import { monthsView, scrollToThisMonth } from './months-view.js';
 import { paymentRow } from './payment-row.js';
 import { APP_VERSION } from './version.js';
 import { hardRefresh, watchForUpdates } from './update.js';
@@ -234,7 +234,9 @@ function sideNav(route, activeId) {
     navLink('#/settings', 'Settings & sync', route === 'settings', h('i', { class: 'ico ico-gear' })));
 }
 
-function render() {
+// fresh = opening a page (start at the top, or at this month); otherwise we just redrew after a change: stay where you were.
+function render({ fresh = false } = {}) {
+  const scrolled = window.scrollY;
   const [, route, id] = location.hash.split('/');
   const chit = db.chits.find((c) => c.id === id);
   let view;
@@ -254,10 +256,12 @@ function render() {
       h('main', { class: 'content' }, view, h('footer', { class: 'version' }, `Version ${APP_VERSION}`))),
   ].filter(Boolean)); // replaceChildren would print a literal "false" for the banner when there is no update
   setNav(false);
-  window.scrollTo(0, 0);
+  if (!fresh) window.scrollTo(0, scrolled);
+  else if (route === 'months') scrollToThisMonth();
+  else window.scrollTo(0, 0);
 }
 
-window.addEventListener('hashchange', render);
-render();
+window.addEventListener('hashchange', () => render({ fresh: true }));
+render({ fresh: true });
 watchForUpdates(() => { updateReady = true; render(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');

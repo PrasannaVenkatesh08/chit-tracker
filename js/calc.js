@@ -20,7 +20,12 @@ export function addMonths(iso, n) {
   return target.toISOString().slice(0, 10);
 }
 
-export const todayISO = () => new Date().toISOString().slice(0, 10);
+// Today in YOUR time zone (toISOString would give the UTC day, which is yesterday for the first hours of a day in India).
+export const todayISO = () => {
+  const d = new Date();
+  const two = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+};
 export const frequencyOf = (chit) => chit.frequency || 1;
 export const frequencyText = (n) => (n === 1 ? 'every month' : `every ${n} months`);
 export const entryOf = (chit, n) => chit.entries?.[n] ?? {};
